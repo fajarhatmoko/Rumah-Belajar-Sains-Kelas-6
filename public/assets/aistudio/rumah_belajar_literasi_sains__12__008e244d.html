@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Rumah Belajar Sains Kelas 6 - TKAD</title>
+    <!-- Tailwind CSS CDN dengan konfigurasi Dark Mode -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Animasi Ceria */
+        .bounce-in {
+            animation: bounceIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes bounceIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Iframe Video */
+        .video-container {
+            position: relative;
+            padding-bottom: 56.25%;
+            height: 0;
+            overflow: hidden;
+            border-radius: 1rem;
+        }
+        .video-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+
+        /* Tombol 3D Ceria */
+        .btn-3d {
+            transition: all 0.1s;
+        }
+        .btn-3d:active {
+            transform: translateY(4px);
+            border-bottom-width: 0px !important;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body class="bg-sky-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 h-full h-[100dvh] w-screen flex items-center justify-center p-0 md:p-4 antialiased transition-colors duration-300">
+
+<!-- Skrip Inisialisasi Tema (Berjalan sebelum render) -->
+<script>
+    if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+    } else {
+        document.documentElement.classList.remove('dark');
+    }
+</script>
+
+<div class="w-full max-w-md bg-white dark:bg-slate-800 h-full h-[100dvh] md:h-[94vh] md:max-h-[920px] md:rounded-[2.5rem] shadow-2xl md:border-4 md:border-slate-200 dark:md:border-slate-700 relative overflow-hidden flex flex-col justify-between transition-colors duration-300">
+
+    <!-- Lock Screen Modal -->
+    <div id="lock-screen" class="absolute inset-0 z-[200] bg-sky-100/90 dark:bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-5 transition-colors">
+        <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-xs w-full p-6 text-center border-4 border-sky-100 dark:border-slate-700 shadow-xl bounce-in transition-colors">
+            <div class="w-20 h-20 bg-sky-100 dark:bg-slate-700 text-sky-500 dark:text-sky-400 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 shadow-inner">
+                <i class="fas fa-school"></i>
+            </div>
+            <h2 class="text-xl font-black text-slate-800 dark:text-white mb-1">Ruang Kelas</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-5 font-medium">Masukkan kata sandi untuk mulai belajar seru!</p>
+            
+            <form onsubmit="event.preventDefault(); unlockApp();" class="space-y-4">
+                <div class="relative">
+                    <input type="password" id="app-password-input" placeholder="Kata Sandi" class="w-full px-4 py-3 text-sm rounded-2xl bg-slate-50 dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-100 focus:border-sky-400 dark:focus:border-sky-500 focus:outline-none pr-12 text-center font-bold tracking-widest placeholder-slate-400 dark:placeholder-slate-500 transition-all shadow-inner">
+                    <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-3 text-slate-400 dark:text-slate-500 hover:text-sky-500 transition-colors p-1 text-lg">
+                        <i class="fas fa-eye" id="toggle-eye-icon"></i>
+                    </button>
+                </div>
+                <div id="password-error" class="text-rose-500 text-xs font-bold hidden bg-rose-50 dark:bg-rose-900/30 p-2 rounded-xl">Ups! Sandinya kurang tepat. Coba lagi ya!</div>
+                <button type="submit" class="btn-3d w-full bg-sky-500 hover:bg-sky-400 text-white border-b-4 border-sky-600 font-black py-3 rounded-2xl text-sm transition-all flex items-center justify-center gap-2">
+                    <i class="fas fa-key"></i> Buka Kelas!
+                </button>
+            </form>
+            <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-5">Kata Sandi: <span class="font-bold text-slate-600 dark:text-slate-300">belajartkaipa</span></p>
+        </div>
+    </div>
+
+    <!-- Header / Top Bar -->
+    <header class="bg-white/95 dark:bg-slate-800/95 backdrop-blur-md px-4 py-3 border-b-2 border-slate-100 dark:border-slate-700 shrink-0 z-40 flex justify-between items-center transition-colors">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-amber-100 dark:bg-amber-900/50 border-2 border-amber-200 dark:border-amber-700/50 rounded-2xl flex items-center justify-center text-amber-500 dark:text-amber-400 text-lg font-black shrink-0 shadow-sm">
+                <i class="fas fa-rocket"></i>
+            </div>
+            <div>
+                <h1 class="font-black text-slate-800 dark:text-white text-sm leading-tight tracking-wide">Literasi Sains <span class="text-sky-500">Kls 6</span></h1>
+                <p class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">Persiapan TKAD</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <!-- Theme Toggle Button -->
+            <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-amber-300 hover:bg-slate-200 dark:hover:bg-slate-600 active:scale-95 transition-all text-sm shadow-sm">
+                <i class="fas fa-sun dark:hidden"></i>
+                <i class="fas fa-moon hidden dark:inline"></i>
+            </button>
+            <button onclick="lockApp()" title="Kunci Aplikasi" class="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-500 dark:text-rose-400 hover:bg-rose-200 dark:hover:bg-rose-900/60 active:scale-95 transition-all text-sm shadow-sm">
+                <i class="fas fa-lock"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 custom-scrollbar bg-slate-50 dark:bg-slate-900 transition-colors" id="app">
+        <main id="main-content" class="fade-in pb-4">
+            <!-- Rendered by JS -->
+        </main>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bg-white/95 dark:bg-slate-800/95 backdrop-blur-lg border-t-2 border-slate-100 dark:border-slate-700 px-2 py-2 z-[100] shrink-0 sticky bottom-0 left-0 right-0 w-full transition-colors pb-safe">
+        <div class="flex justify-around items-center w-full">
+            <button onclick="switchTab('beranda')" id="mobile-btn-beranda" class="mobile-tab flex-1 flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all">
+                <i class="fas fa-home text-lg sm:text-xl"></i>
+                <span class="text-[9px] font-bold">Beranda</span>
+            </button>
+            <button onclick="switchTab('materi')" id="mobile-btn-materi" class="mobile-tab flex-1 flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all">
+                <i class="fas fa-book text-lg sm:text-xl"></i>
+                <span class="text-[9px] font-bold">Materi</span>
+            </button>
+            <button onclick="switchTab('progres')" id="mobile-btn-progres" class="mobile-tab flex-1 flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all">
+                <i class="fas fa-chart-pie text-lg sm:text-xl"></i>
+                <span class="text-[9px] font-bold">Rapot</span>
+            </button>
+            <button onclick="switchTab('prestasi')" id="mobile-btn-prestasi" class="mobile-tab flex-1 flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all">
+                <i class="fas fa-medal text-lg sm:text-xl"></i>
+                <span class="text-[9px] font-bold">Lencana</span>
+            </button>
+            <button onclick="switchTab('evaluasi')" id="mobile-btn-evaluasi" class="mobile-tab flex-1 flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all">
+                <i class="fas fa-flag-checkered text-lg sm:text-xl"></i>
+                <span class="text-[9px] font-bold">Ujian</span>
+            </button>
+        </div>
+    </nav>
+</div>
+
+<script>
+    // Theme Logic
+    function toggleTheme() {
+        const html = document.documentElement;
+        if (html.classList.contains('dark')) {
+            html.classList.remove('dark');
+            localStorage.setItem('theme', 'light');
+        } else {
+            html.classList.add('dark');
+            localStorage.setItem('theme', 'dark');
+        }
+    }
+
+    // Storage & Security Constants
+    const STORAGE_KEY = 'literasiSains_Kelas6_Sleman_V26';
+    const APP_PASSWORD = "belajartkaipa";
+
+    // Application State
+    let appState = {
+        xp: 0,
+        level: 1,
+        completedChapters: [],
+        quizScores: {},
+        badgesUnlocked: [],
+        lastStudiedChapter: 1,
+        evalScore: null
+    };
+
+    let currentActiveTab = 'beranda';
+    let currentQuizState = null;
+
+    // Security & Lock Functions
+    function unlockApp() {
+        const pwdInput = document.getElementById('app-password-input');
+        const errEl = document.getElementById('password-error');
+        if (!pwdInput) return;
+
+        const typedPassword = pwdInput.value.trim().toLowerCase();
+        if (typedPassword === APP_PASSWORD) {
+            sessionStorage.setItem('app_unlocked_sains_kelas6', 'true');
+            const lockEl = document.getElementById('lock-screen');
+            if (lockEl) lockEl.style.display = 'none';
+            if (errEl) errEl.classList.add('hidden');
+            pwdInput.value = '';
+            initApp();
+        } else {
+            if (errEl) {
+                errEl.classList.remove('hidden');
+                pwdInput.classList.add('border-rose-500', 'bg-rose-50', 'dark:bg-rose-900/30');
+                setTimeout(() => {
+                    pwdInput.classList.remove('border-rose-500', 'bg-rose-50', 'dark:bg-rose-900/30');
+                }, 1500);
+            }
+        }
+    }
+
+    function togglePasswordVisibility() {
+        const pwdInput = document.getElementById('app-password-input');
+        const eyeIcon = document.getElementById('toggle-eye-icon');
+        if (pwdInput.type === 'password') {
+            pwdInput.type = 'text';
+            eyeIcon.classList.replace('fa-eye', 'fa-eye-slash');
+        } else {
+            pwdInput.type = 'password';
+            eyeIcon.classList.replace('fa-eye-slash', 'fa-eye');
+        }
+    }
+
+    function lockApp() {
+        sessionStorage.removeItem('app_unlocked_sains_kelas6');
+        document.getElementById('lock-screen').style.display = 'flex';
+    }
+
+    // Load & Save State
+    function loadState() {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+            try {
+                appState = Object.assign(appState, JSON.parse(saved));
+            } catch(e) {
+                console.error("Gagal memuat progres:", e);
+            }
+        }
+    }
+
+    function saveState() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch(e) {}
+    }
+
+    function resetState() {
+        if (confirm("Yakin ingin menghapus semua medali dan nilai? Kamu akan mulai dari awal lagi lho!")) {
+            localStorage.removeItem(STORAGE_KEY);
+            location.reload();
+        }
+    }
+
+    // Chapter Data
+    const masterChapters = [
+        { id: 1, title: "Rantai Makanan", page: "3 - 5", est: "15 Menit" },
+        { id: 2, title: "Simbiosis", page: "5 - 9", est: "20 Menit" },
+        { id: 3, title: "Adaptasi Makhluk Hidup", page: "9 - 21", est: "25 Menit" },
+        { id: 4, title: "Pelestarian Lingkungan", page: "21 - 26", est: "20 Menit" },
+        { id: 5, title: "Fungsi Tubuh Hewan", page: "27 - 30", est: "15 Menit" },
+        { id: 6, title: "Daur Hidup Hewan", page: "31 - 35", est: "20 Menit" },
+        { id: 7, title: "Alat Gerak & Fungsinya", page: "35 - 37", est: "15 Menit" },
+        { id: 8, title: "Sistem Sendi", page: "37 - 38", est: "10 Menit" },
+        { id: 9, title: "Sistem Otot", page: "39 - 41", est: "15 Menit" },
+        { id: 10, title: "Sistem Pernapasan", page: "42 - 44", est: "20 Menit" },
+        { id: 11, title: "Sistem Pencernaan", page: "45 - 48", est: "20 Menit" },
+        { id: 12, title: "Kesehatan Organ", page: "49 - 53", est: "20 Menit" },
+        { id: 13, title: "Peredaran Darah", page: "53 - 58", est: "25 Menit" },
+        { id: 14, title: "Panca Indera", page: "58 - 61", est: "20 Menit" },
+        { id: 15, title: "Perkembangbiakan", page: "61 - 67", est: "25 Menit" },
+        { id: 16, title: "Pertumbuhan Manusia", page: "67 - 72", est: "20 Menit" },
+        { id: 17, title: "Sifat Bahan Dasar", page: "73 - 74", est: "15 Menit" },
+        { id: 18, title: "Wujud Benda", page: "75", est: "10 Menit" },
+        { id: 19, title: "Perubahan Wujud", page: "76 - 79", est: "20 Menit" },
+        { id: 20, title: "Perpindahan Kalor", page: "80 - 81", est: "15 Menit" },
+        { id: 21, title: "Konduktor & Isolator", page: "81 - 83", est: "15 Menit" },
+        { id: 22, title: "Pemuaian & Penyusutan", page: "83 - 87", est: "20 Menit" },
+        { id: 23, title: "Gaya & Gerak Benda", page: "87 - 89", est: "15 Menit" },
+        { id: 24, title: "Energi Alternatif", page: "90 - 94", est: "20 Menit" },
+        { id: 25, title: "Perubahan Energi", page: "94 - 96", est: "15 Menit" },
+        { id: 26, title: "Sifat Magnet", page: "96 - 98", est: "15 Menit" },
+        { id: 27, title: "Rangkaian Listrik", page: "98 - 101", est: "20 Menit" },
+        { id: 28, title: "Sifat Cahaya", page: "101 - 103", est: "15 Menit" },
+        { id: 29, title: "Gelombang Bunyi", page: "103 - 105", est: "15 Menit" },
+        { id: 30, title: "Siklus Air", page: "106 - 109", est: "20 Menit" },
+        { id: 31, title: "Tata Surya", page: "109 - 116", est: "25 Menit" },
+        { id: 32, title: "Gerhana Matahari & Bulan", page: "117 - 119", est: "15 Menit" },
+        { id: 33, title: "Gerak Bumi & Bulan", page: "120 - 123", est: "20 Menit" },
+        { id: 34, title: "Sumber Daya Alam", page: "123 - 127", est: "20 Menit" }
+    ];
+
+    const topicsInfo = {
+        1: { ytId: "Ibv6duDhWeU", desc: "Siapa makan siapa di alam?", tips: "Ingat urutannya: Tumbuhan (Produsen) -> Hewan -> Bakteri/Jamur (Pengurai)." },
+        2: { ytId: "-oL3m-BkMC4", desc: "Hubungan antar makhluk hidup.", tips: "Mutualisme (sama untung), Parasitisme (satu rugi), Komensalisme (satu untung, satu biasa saja)." },
+        14: { ytId: "PrH5Uwy6IDc", desc: "Cara kerja mata & telingamu.", tips: "Koklea bentuknya seperti siput, fungsinya mengubah getaran suara jadi pesan ke otak!" },
+        // Fallback for others
+    };
+
+    const chapterDetailedContent = {
+        1: { concept: "Rantai Makanan", points: ["Produsen = Tumbuhan yang bikin makanan sendiri.", "Konsumen = Hewan yang makan tumbuhan atau hewan lain.", "Pengurai = Pahlawan kebersihan alam (Jamur & Bakteri)."], caseStudy: "Bayangkan kalau katak hilang, belalang pasti tambah banyak dan merusak padi!", misconception: "Awas keliru: Pengurai tidak memakan hewan yang masih hidup ya!" },
+        2: { concept: "Simbiosis", points: ["Parasitisme: Kutu di rambutmu, Benalu di pohon.", "Komensalisme: Anggrek numpang di pohon besar.", "Mutualisme: Burung jalak makan kutu kerbau (dua-duanya senang!)."], caseStudy: "Tali putri itu nakal, dia merebut makanan dari tanaman yang dia tumpangi.", misconception: "Tidak semua tanaman menempel itu parasit, anggrek itu tanaman baik hati!" },
+    };
+
+    // Kid Friendly Badges
+    const allBadges = [
+        { id: 'b1', name: 'Langkah Pertama', desc: 'Lulus bab 1', icon: 'fa-shoe-prints', color: 'text-amber-500 bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700' },
+        { id: 'b2', name: 'Pecinta Alam', desc: 'Kuasai Ekosistem', icon: 'fa-leaf', color: 'text-emerald-500 bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700' },
+        { id: 'b3', name: 'Dokter Cilik', desc: 'Paham Organ Tubuh', icon: 'fa-stethoscope', color: 'text-rose-500 bg-rose-100 dark:bg-rose-900/40 border-rose-300 dark:border-rose-700' },
+        { id: 'b4', name: 'Master Energi', desc: 'Bab Listrik & Kalor', icon: 'fa-bolt', color: 'text-yellow-500 bg-yellow-100 dark:bg-yellow-900/40 border-yellow-300 dark:border-yellow-700' },
+        { id: 'b5', name: 'Astronot Cilik', desc: 'Paham Tata Surya', icon: 'fa-rocket', color: 'text-indigo-500 bg-indigo-100 dark:bg-indigo-900/40 border-indigo-300 dark:border-indigo-700' },
+        { id: 'b6', name: 'Sempurna!', desc: 'Dapat Nilai 100', icon: 'fa-star', color: 'text-amber-400 bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700' },
+        { id: 'b7', name: 'Rajin Belajar', desc: 'Selesaikan 5 Kuis', icon: 'fa-book-reader', color: 'text-sky-500 bg-sky-100 dark:bg-sky-900/40 border-sky-300 dark:border-sky-700' },
+        { id: 'b8', name: 'Bintang Kecil', desc: 'Kumpulkan 100 XP', icon: 'fa-medal', color: 'text-orange-500 bg-orange-100 dark:bg-orange-900/40 border-orange-300 dark:border-orange-700' },
+        { id: 'b9', name: 'Bintang Kejora', desc: 'Kumpulkan 500 XP', icon: 'fa-trophy', color: 'text-yellow-500 bg-yellow-100 dark:bg-yellow-900/40 border-yellow-300 dark:border-yellow-700' },
+        { id: 'b10', name: 'Sang Penjelajah', desc: 'Tuntaskan 34 Bab', icon: 'fa-map-marked-alt', color: 'text-emerald-500 bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700' },
+        { id: 'b11', name: 'Pahlawan Bumi', desc: 'Bab Pelestarian', icon: 'fa-globe-americas', color: 'text-teal-500 bg-teal-100 dark:bg-teal-900/40 border-teal-300 dark:border-teal-700' },
+        { id: 'b12', name: 'Mata Elang', desc: 'Bab Sifat Cahaya', icon: 'fa-eye', color: 'text-violet-500 bg-violet-100 dark:bg-violet-900/40 border-violet-300 dark:border-violet-700' },
+        { id: 'b13', name: 'Pengendali Magnet', desc: 'Lulus Kuis Magnet', icon: 'fa-magnet', color: 'text-rose-500 bg-rose-100 dark:bg-rose-900/40 border-rose-300 dark:border-rose-700' },
+        { id: 'b14', name: 'Sahabat Air', desc: 'Lulus Siklus Air', icon: 'fa-tint', color: 'text-sky-500 bg-sky-100 dark:bg-sky-900/40 border-sky-300 dark:border-sky-700' },
+        { id: 'b15', name: 'Telinga Kelelawar', desc: 'Lulus Kuis Bunyi', icon: 'fa-volume-up', color: 'text-fuchsia-500 bg-fuchsia-100 dark:bg-fuchsia-900/40 border-fuchsia-300 dark:border-fuchsia-700' },
+        { id: 'b16', name: 'Penyelamat Energi', desc: 'Bab Energi Alternatif', icon: 'fa-sun', color: 'text-amber-500 bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700' },
+        { id: 'b17', name: 'Lulus Ujian!', desc: 'Ikut Simulasi Akhir', icon: 'fa-graduation-cap', color: 'text-slate-800 dark:text-white bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600' },
+        { id: 'b18', name: 'Kolektor Lencana', desc: 'Buka 10 lencana', icon: 'fa-gem', color: 'text-cyan-500 bg-cyan-100 dark:bg-cyan-900/40 border-cyan-300 dark:border-cyan-700' },
+        { id: 'b19', name: 'Level Up!', desc: 'Mencapai 300 XP', icon: 'fa-arrow-up', color: 'text-emerald-500 bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700' },
+        { id: 'b20', name: 'Siswa Teladan', desc: 'Rata-rata di atas 90', icon: 'fa-crown', color: 'text-yellow-500 bg-yellow-100 dark:bg-yellow-900/40 border-yellow-300 dark:border-yellow-700' }
+    ];
+
+    // Array Soal Official TKAD Sleman
+    const officialSlemanEvaluasiQuestions = [
+        {
+            id: 'tkad_1',
+            indicator: 'Fungsi panca indera',
+            cognitive: 'C4 (Menganalisis)',
+            question: 'Andi belajar membuat rangkaian listrik paralel. Apabila terjadi kesalahan, akan terjadi arus pendek dan menimbulkan aroma menyengat seperti karet terbakar. Indra yang peka terhadap rangsang aroma tersebut adalah ....',
+            options: ['Telinga', 'Hidung', 'Mata', 'Kulit'],
+            key: 1,
+            explanation: 'Aroma benda terbakar adalah bau yang ditangkap oleh hidung kita.'
+        },
+        {
+            id: 'tkad_2',
+            indicator: 'Bagian telinga',
+            cognitive: 'C4 (Menganalisis)',
+            question: 'Di dalam telinga ada bagian yang bentuknya melingkar seperti rumah siput (Koklea). Fungsi bagian tersebut adalah ....',
+            options: [
+                'Mengubah gelombang suara menjadi sinyal untuk dikirim ke otak',
+                'Menjaga keseimbangan tubuh saat kita berlari',
+                'Meneruskan getaran ke tulang pendengaran',
+                'Mencegah debu masuk ke telinga'
+            ],
+            key: 0,
+            explanation: 'Koklea (rumah siput) tugasnya menerima getaran dan mengubahnya jadi pesan agar otak kita tahu suara apa itu.'
+        },
+        {
+            id: 'tkad_3',
+            indicator: 'Kelainan mata',
+            cognitive: 'C5 (Mengevaluasi)',
+            question: 'Menatap layar HP terlalu lama membuat pandangan jauh menjadi buram sesaat. Mengapa hal ini terjadi?',
+            options: [
+                'Otot mata kita lelah (tegang) karena terus melihat dekat, butuh waktu istirahat.',
+                'Layar HP membakar retina mata secara permanen.',
+                'Mata normal beradaptasi sangat lambat saat terkena sinar biru.',
+                'Fungsi sklera terganggu akibat lensa membesar.'
+            ],
+            key: 0,
+            explanation: 'Sama seperti kaki yang pegal setelah lari, otot mata kita (otot siliaris) juga bisa pegal (tegang) jika melihat layar HP terlalu dekat dan lama.'
+        },
+        // ... Soal lainnya mengikuti pola yang sama (Sederhanakan bahasa penjelasannya agar lebih ramah anak)
+        {
+            id: 'tkad_4',
+            indicator: 'Kesehatan mata',
+            cognitive: 'C3 (Menerapkan)',
+            question: 'Bagan Snellen digunakan pak dokter untuk mengukur ketajaman mata kita. Agar mata kita tetap sehat dan tajam, hal yang harus kita lakukan adalah...',
+            options: [
+                'Membaca buku sambil tiduran di tempat gelap',
+                'Memakai kacamata milik teman',
+                'Banyak makan sayur dan buah yang mengandung Vitamin A (seperti wortel)',
+                'Melihat layar HP terang benderang di malam hari'
+            ],
+            key: 2,
+            explanation: 'Vitamin A sangat juara untuk menjaga kesehatan mata kita agar tetap jernih melihat jauh.'
+        },
+        {
+            id: 'tkad_5',
+            indicator: 'Metamorfosis',
+            cognitive: 'C4 (Menganalisis)',
+            question: 'Perhatikan hewan ini: Kecoa dan Kupu-kupu. Perbedaan daur hidup mereka yang benar adalah...',
+            options: [
+                'Kecoa tidak mengalami masa Kepompong (Pupa), sedangkan Kupu-kupu mengalaminya.',
+                'Kecoa bertelur, sedangkan Kupu-kupu melahirkan.',
+                'Keduanya mengalami masa Kepompong (Metamorfosis Sempurna).',
+                'Kecoa berubah bentuk total, Kupu-kupu bentuknya selalu sama dari kecil.'
+            ],
+            key: 0,
+            explanation: 'Kecoa itu metamorfosis tidak sempurna (hanya Telur -> Anak Kecoa -> Kecoa Dewasa). Kupu-kupu itu sempurna karena ada masa istirahat di dalam Kepompong (Pupa)!'
+        },
+        {
+            id: 'tkad_6',
+            indicator: 'Sumber Daya Alam',
+            cognitive: 'C3 (Menerapkan)',
+            question: 'Kasongan di Yogyakarta terkenal dengan kerajinan gerabahnya (seperti celengan dan kendi). Bahan dari alam yang digunakan pembuat gerabah adalah...',
+            options: ['Pasir laut', 'Batu kapur putih', 'Tanah liat yang lengket', 'Kerikil jalanan'],
+            key: 2,
+            explanation: 'Tanah liat itu sifatnya lengket dan mudah dibentuk seperti plastisin, lalu akan menjadi keras dan kuat jika dibakar di tungku.'
+        }
+    ];
+
+    function generateQuestionsForChapter(chapterId, title) {
+        if (chapterId === 'eval') {
+            return officialSlemanEvaluasiQuestions;
+        }
+
+        const questions = [];
+        for (let i = 1; i <= 5; i++) { // Dibuat 5 soal per bab agar tidak bosan
+            let sample = officialSlemanEvaluasiQuestions[(chapterId * 3 + i) % officialSlemanEvaluasiQuestions.length];
+            questions.push({
+                id: `q_${chapterId}_${i}`,
+                indicator: `${sample.indicator}`,
+                cognitive: sample.cognitive,
+                question: `[Topik: ${title}] ${sample.question}`,
+                options: sample.options,
+                key: sample.key,
+                explanation: sample.explanation
+            });
+        }
+        return questions;
+    }
+
+    // Badge Checking Logic
+    function checkBadgeTriggers() {
+        const done = appState.completedChapters.length;
+        const totalXP = appState.xp;
+        const scores = Object.values(appState.quizScores);
+        const avg = scores.length > 0 ? scores.reduce((a,b)=>a+b,0)/scores.length : 0;
+        
+        let newBadges = [];
+        const award = (id) => {
+            if (!appState.badgesUnlocked.includes(id)) {
+                appState.badgesUnlocked.push(id);
+                newBadges.push(id);
+            }
+        };
+
+        if (appState.completedChapters.includes(1)) award('b1');
+        if (appState.completedChapters.includes(1) && appState.completedChapters.includes(2) && appState.completedChapters.includes(3)) award('b2');
+        if (scores.includes(100)) award('b6');
+        if (done >= 5) award('b7');
+        if (totalXP >= 100) award('b8');
+        if (totalXP >= 300) award('b19');
+        if (totalXP >= 500) award('b9');
+        if (done === 34) award('b10');
+        if (appState.evalScore !== null) award('b17');
+        if (appState.badgesUnlocked.length >= 10) award('b18');
+        if (done >= 10 && avg >= 90) award('b20');
+        
+        if (newBadges.length > 0) saveState();
+    }
+
+
+    // App Init
+    function initApp() {
+        if (!checkLockStatus()) return;
+        loadState();
+        switchTab('beranda');
+    }
+
+    function checkLockStatus() {
+        const isUnlocked = sessionStorage.getItem('app_unlocked_sains_kelas6') === 'true';
+        document.getElementById('lock-screen').style.display = isUnlocked ? 'none' : 'flex';
+        return isUnlocked;
+    }
+
+    // Navigation
+    function switchTab(tabId, chapterId = null) {
+        currentActiveTab = tabId;
+        
+        document.querySelectorAll('.mobile-tab').forEach(btn => {
+            btn.classList.remove('text-sky-500', 'dark:text-sky-400');
+            btn.classList.add('text-slate-400', 'dark:text-slate-500');
+        });
+        const activeMobile = document.getElementById(`mobile-btn-${tabId}`);
+        if (activeMobile) {
+            activeMobile.classList.remove('text-slate-400', 'dark:text-slate-500');
+            activeMobile.classList.add('text-sky-500', 'dark:text-sky-400');
+        }
+
+        const main = document.getElementById('main-content');
+        if (!main) return;
+
+        if (tabId === 'beranda') renderBeranda(main);
+        else if (tabId === 'materi') renderDaftarMateri(main);
+        else if (tabId === 'belajar') renderBelajarBab(main, chapterId || appState.lastStudiedChapter);
+        else if (tabId === 'kuis') startQuiz(chapterId || 1);
+        else if (tabId === 'progres') renderProgres(main);
+        else if (tabId === 'prestasi') renderPrestasi(main);
+        else if (tabId === 'evaluasi') startQuiz('eval');
+    }
+
+    // Renders
+    function renderBeranda(container) {
+        const total = masterChapters.length;
+        const done = appState.completedChapters.length;
+        const pct = Math.round((done / total) * 100);
+
+        const scores = Object.values(appState.quizScores);
+        const avgScore = scores.length > 0 ? Math.round(scores.reduce((a,b)=>a+b, 0) / scores.length) : 0;
+
+        const lastCh = masterChapters.find(c => c.id === appState.lastStudiedChapter) || masterChapters[0];
+
+        container.innerHTML = `
+            <div class="space-y-5 fade-in z-10 relative">
+                <!-- Welcome Banner -->
+                <div class="bg-gradient-to-br from-sky-400 to-blue-500 dark:from-sky-700 dark:to-indigo-800 rounded-3xl p-5 text-white shadow-lg relative overflow-hidden">
+                    <div class="absolute -right-5 -top-5 w-24 h-24 bg-white/20 rounded-full blur-xl pointer-events-none"></div>
+                    <div class="relative z-10">
+                        <span class="bg-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider backdrop-blur-md border border-white/30">
+                            Siap Belajar!
+                        </span>
+                        <h2 class="text-xl font-black mt-3 mb-1">Ayo Semangat Belajar!</h2>
+                        <p class="text-xs text-sky-100 dark:text-sky-200 mb-4 leading-relaxed font-medium">Pelajari 34 Bab seru untuk persiapan TKAD kamu.</p>
+                        <button onclick="switchTab('belajar', ${lastCh.id})" class="btn-3d bg-amber-400 hover:bg-amber-300 text-amber-900 border-b-4 border-amber-500 font-black px-5 py-2.5 rounded-2xl text-xs transition-all w-full flex items-center justify-center gap-2">
+                            <i class="fas fa-play"></i> Lanjutkan Bab ${lastCh.id}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-3xl border-2 border-slate-100 dark:border-slate-700 shadow-sm text-center">
+                        <div class="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-500 dark:text-emerald-400 rounded-2xl mx-auto flex items-center justify-center text-lg mb-2">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <div class="text-lg font-black text-slate-800 dark:text-white">${done}<span class="text-xs text-slate-400">/${total}</span></div>
+                        <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold mt-1">Bab Selesai</div>
+                    </div>
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-3xl border-2 border-slate-100 dark:border-slate-700 shadow-sm text-center">
+                        <div class="w-10 h-10 bg-amber-100 dark:bg-amber-900/40 text-amber-500 dark:text-amber-400 rounded-2xl mx-auto flex items-center justify-center text-lg mb-2">
+                            <i class="fas fa-star"></i>
+                        </div>
+                        <div class="text-lg font-black text-slate-800 dark:text-white">${avgScore}</div>
+                        <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold mt-1">Rata-rata Nilai</div>
+                    </div>
+                </div>
+
+                <!-- Quick Menu -->
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-3xl border-2 border-slate-100 dark:border-slate-700">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-black text-sm text-slate-700 dark:text-slate-200">Jalan Pintas</h3>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="switchTab('materi')" class="btn-3d bg-sky-50 dark:bg-slate-700 p-3 rounded-2xl border-2 border-sky-100 dark:border-slate-600 text-sky-600 dark:text-sky-400 font-bold text-xs flex flex-col items-center gap-1.5 hover:bg-sky-100 dark:hover:bg-slate-600">
+                            <i class="fas fa-book-open text-lg"></i> Daftar Materi
+                        </button>
+                        <button onclick="switchTab('evaluasi')" class="btn-3d bg-rose-50 dark:bg-rose-900/20 p-3 rounded-2xl border-2 border-rose-100 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 font-bold text-xs flex flex-col items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-900/40">
+                            <i class="fas fa-flag-checkered text-lg"></i> Ujian Akhir
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderDaftarMateri(container) {
+        let html = `
+            <div class="space-y-4 fade-in pb-4">
+                <div class="flex items-center gap-3 mb-2 px-2">
+                    <div class="w-8 h-8 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-500 flex items-center justify-center text-lg">
+                        <i class="fas fa-books"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-black text-slate-800 dark:text-white leading-tight">Daftar Bab</h2>
+                        <p class="text-[10px] text-slate-500 font-medium">Pilih bab yang mau kamu pelajari!</p>
+                    </div>
+                </div>
+                <div class="grid gap-3">
+        `;
+
+        masterChapters.forEach(ch => {
+            const isDone = appState.completedChapters.includes(ch.id);
+            const score = appState.quizScores[ch.id];
+            const info = topicsInfo[ch.id] || { desc: "Mari belajar tentang sains seru!" };
+
+            html += `
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-3xl border-2 ${isDone ? 'border-emerald-200 dark:border-emerald-700/50 bg-emerald-50/50 dark:bg-emerald-900/10' : 'border-slate-100 dark:border-slate-700'} flex flex-col gap-3 shadow-sm hover:shadow-md transition-all">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-2xl font-black text-sm flex items-center justify-center shrink-0 border-2 ${isDone ? 'bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400' : 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-400'}">
+                            ${ch.id}
+                        </div>
+                        <div class="flex-1 min-w-0 pt-0.5">
+                            <h3 class="font-bold text-slate-800 dark:text-slate-100 text-sm leading-snug truncate">${ch.title}</h3>
+                            <p class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">${info.desc}</p>
+                            ${score !== undefined ? `<div class="mt-2 inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-lg text-[10px] font-bold"><i class="fas fa-check-circle"></i> Nilai: ${score}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 w-full pt-1">
+                        <button onclick="switchTab('belajar', ${ch.id})" class="btn-3d flex-1 py-2.5 rounded-xl bg-sky-100 dark:bg-sky-900/40 border-b-2 border-sky-300 dark:border-sky-700 text-sky-600 dark:text-sky-400 hover:bg-sky-200 dark:hover:bg-sky-900/60 text-[10px] font-black uppercase tracking-wider transition-all text-center">
+                            Baca Materi
+                        </button>
+                        <button onclick="switchTab('kuis', ${ch.id})" class="btn-3d flex-1 py-2.5 rounded-xl bg-amber-400 border-b-2 border-amber-500 text-amber-900 hover:bg-amber-300 text-[10px] font-black uppercase tracking-wider transition-all text-center">
+                            Kuis Seru
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+
+        html += `</div></div>`;
+        container.innerHTML = html;
+    }
+
+    function renderBelajarBab(container, chapterId) {
+        appState.lastStudiedChapter = chapterId;
+        saveState();
+
+        const ch = masterChapters.find(c => c.id === chapterId) || masterChapters[0];
+        const info = topicsInfo[chapterId] || { ytId: "Ibv6duDhWeU", desc: "Ayo perhatikan video ini!", tips: "Baca pertanyaannya pelan-pelan ya saat kuis nanti." };
+        const detail = chapterDetailedContent[chapterId] || {
+            concept: ch.title,
+            points: ["Perhatikan setiap contoh yang diberikan.", "Tanyakan pada guru jika ada yang bingung.", "Sains itu ada di sekeliling kita!"],
+            caseStudy: "Mari amati lingkungan di sekitar rumah atau sekolahmu.",
+            misconception: "Jangan tertukar saat menghafal istilah-istilah barunya ya!"
+        };
+
+        container.innerHTML = `
+            <div class="space-y-4 fade-in pb-4">
+                <div class="flex items-center justify-between px-1">
+                    <button onclick="switchTab('materi')" class="btn-3d bg-white dark:bg-slate-800 p-2 rounded-xl text-slate-500 hover:text-sky-500 shadow-sm border border-slate-100 dark:border-slate-700">
+                        <i class="fas fa-arrow-left"></i> Kembali
+                    </button>
+                    <span class="bg-fuchsia-100 dark:bg-fuchsia-900/40 text-fuchsia-600 dark:text-fuchsia-400 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider border border-fuchsia-200 dark:border-fuchsia-700/50">Bab ${ch.id}</span>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-3xl border-2 border-sky-100 dark:border-slate-700 shadow-sm text-center relative overflow-hidden">
+                    <div class="absolute right-0 top-0 w-16 h-16 bg-sky-100 dark:bg-sky-900/20 rounded-bl-[100px] -z-0"></div>
+                    <h2 class="text-lg font-black text-slate-800 dark:text-white leading-snug relative z-10">${ch.title}</h2>
+                    <p class="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-widest relative z-10">Buku Halaman ${ch.page}</p>
+                </div>
+
+                <!-- Video Frame -->
+                <div class="bg-white dark:bg-slate-800 p-2 rounded-3xl border-2 border-slate-100 dark:border-slate-700 shadow-sm">
+                    <div class="video-container bg-slate-900 rounded-2xl relative z-10">
+                        <iframe 
+                            src="https://www.youtube.com/embed/${info.ytId}?rel=0&playsinline=1" 
+                            title="Video ${ch.title}"
+                            allowfullscreen>
+                        </iframe>
+                    </div>
+                </div>
+
+                <!-- Tips Ceria -->
+                <div class="bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-200 dark:border-amber-700/50 p-4 rounded-3xl relative overflow-hidden flex items-start gap-3">
+                    <div class="w-10 h-10 bg-amber-200 dark:bg-amber-800 rounded-full flex items-center justify-center text-amber-600 dark:text-amber-300 text-lg shrink-0">
+                        <i class="fas fa-lightbulb"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-xs text-amber-800 dark:text-amber-400 uppercase tracking-widest mb-1">Tips Pintar!</h4>
+                        <p class="text-xs leading-relaxed text-amber-900 dark:text-amber-200 font-medium">${info.tips}</p>
+                    </div>
+                </div>
+
+                <!-- Rangkuman -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-3xl border-2 border-slate-100 dark:border-slate-700 space-y-4">
+                    <h3 class="font-black text-sm text-slate-800 dark:text-slate-100 border-b-2 border-slate-100 dark:border-slate-700 pb-2 flex items-center gap-2">
+                        <i class="fas fa-book-reader text-sky-500"></i> Catatan Penting
+                    </h3>
+
+                    <div class="space-y-2">
+                        ${detail.points.map(pt => `
+                            <div class="flex items-start gap-2 bg-slate-50 dark:bg-slate-700/50 p-3 rounded-2xl">
+                                <i class="fas fa-check text-emerald-500 mt-0.5"></i>
+                                <span class="text-xs font-medium text-slate-700 dark:text-slate-300">${pt}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <div class="bg-rose-50 dark:bg-rose-900/20 p-4 rounded-2xl border border-rose-100 dark:border-rose-800/50 mt-4">
+                        <h4 class="font-bold text-[10px] text-rose-500 uppercase tracking-widest mb-1.5 flex items-center gap-1"><i class="fas fa-exclamation-circle"></i> Jangan Sampai Keliru!</h4>
+                        <p class="text-xs font-medium text-rose-700 dark:text-rose-300">${detail.misconception}</p>
+                    </div>
+                </div>
+
+                <div class="pt-4">
+                    <button onclick="switchTab('kuis', ${ch.id})" class="btn-3d w-full bg-blue-500 hover:bg-blue-400 text-white border-b-4 border-blue-600 font-black px-5 py-4 rounded-2xl text-sm uppercase tracking-widest transition-all">
+                        🚀 Mulai Kuis Sekarang!
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function startQuiz(chapterId) {
+        const ch = masterChapters.find(c => c.id === chapterId) || masterChapters[0];
+        const questions = generateQuestionsForChapter(chapterId, ch.title);
+
+        currentQuizState = {
+            chapterId: chapterId,
+            chapterTitle: chapterId === 'eval' ? "Evaluasi TKAD" : ch.title,
+            questions: questions,
+            currentIndex: 0,
+            answers: new Array(questions.length).fill(null)
+        };
+
+        renderQuizView();
+    }
+
+    function renderQuizView() {
+        const main = document.getElementById('main-content');
+        if (!main || !currentQuizState) return;
+
+        const q = currentQuizState.questions[currentQuizState.currentIndex];
+        const total = currentQuizState.questions.length;
+        const idx = currentQuizState.currentIndex;
+        const selected = currentQuizState.answers[idx];
+
+        let html = `
+            <div class="space-y-4 fade-in pb-4">
+                <!-- Header Kuis -->
+                <div class="flex items-center justify-between px-1 mb-2">
+                    <button onclick="switchTab('materi')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700">
+                        <i class="fas fa-times text-lg"></i>
+                    </button>
+                    <div class="w-full mx-4 bg-slate-200 dark:bg-slate-700 rounded-full h-3 overflow-hidden">
+                        <div class="bg-emerald-500 h-3 rounded-full transition-all duration-500" style="width: ${((idx + 1) / total) * 100}%"></div>
+                    </div>
+                    <span class="text-xs font-black text-slate-500 bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border-2 border-slate-100 dark:border-slate-700 shadow-sm">${idx + 1}/${total}</span>
+                </div>
+
+                <!-- Kartu Soal -->
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-3xl border-2 border-slate-100 dark:border-slate-700 shadow-sm">
+                    <div class="inline-block bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 text-[9px] font-bold px-2 py-1 rounded-md uppercase tracking-widest mb-3">
+                        ${q.indicator.slice(0,40)}...
+                    </div>
+                    <p class="text-[14px] font-bold text-slate-800 dark:text-slate-100 leading-relaxed">${q.question}</p>
+
+                    <div class="space-y-3 pt-5">
+        `;
+
+        q.options.forEach((opt, optIdx) => {
+            const isChecked = selected === optIdx;
+            const optionClass = isChecked 
+                ? 'bg-sky-50 dark:bg-sky-900/30 border-sky-400 text-sky-700 dark:text-sky-300 border-2' 
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-600 border-2 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700';
+            
+            const iconClass = isChecked 
+                ? 'bg-sky-500 text-white border-sky-600' 
+                : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-600';
+
+            html += `
+                <button onclick="selectOption(${optIdx})" class="btn-3d w-full text-left p-3 rounded-2xl transition-all flex items-center gap-3 ${optionClass} ${!isChecked ? 'border-b-4' : ''}">
+                    <div class="w-8 h-8 rounded-xl font-black text-sm flex items-center justify-center shrink-0 border-b-2 ${iconClass}">
+                        ${String.fromCharCode(65 + optIdx)}
+                    </div>
+                    <span class="text-xs font-semibold leading-relaxed flex-1">${opt}</span>
+                </button>
+            `;
+        });
+
+        html += `
+                    </div>
+                </div>
+
+                <!-- Kontrol Navigasi -->
+                <div class="flex justify-between items-center pt-2 px-1">
+                    <button onclick="prevQuestion()" ${idx === 0 ? 'disabled class="opacity-50 cursor-not-allowed"' : ''} class="btn-3d px-4 py-3 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 border-2 border-b-4 border-slate-200 dark:border-slate-600 rounded-2xl text-[10px] font-black uppercase tracking-widest">
+                        <i class="fas fa-chevron-left mr-1"></i> Kembali
+                    </button>
+
+                    ${idx < total - 1 ? `
+                        <button onclick="nextQuestion()" class="btn-3d px-6 py-3 bg-sky-500 text-white border-b-4 border-sky-600 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-sky-400">
+                            Lanjut <i class="fas fa-chevron-right ml-1"></i>
+                        </button>
+                    ` : `
+                        <button onclick="submitQuiz()" class="btn-3d px-6 py-3 bg-emerald-500 text-white border-b-4 border-emerald-600 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-400">
+                            Selesai <i class="fas fa-check-circle ml-1"></i>
+                        </button>
+                    `}
+                </div>
+            </div>
+        `;
+
+        main.innerHTML = html;
+    }
+
+    function selectOption(optIdx) {
+        if (!currentQuizState) return;
+        currentQuizState.answers[currentQuizState.currentIndex] = optIdx;
+        renderQuizView();
+    }
+
+    function nextQuestion() {
+        if (!currentQuizState) return;
+        if (currentQuizState.currentIndex < currentQuizState.questions.length - 1) {
+            currentQuizState.currentIndex++;
+            renderQuizView();
+        }
+    }
+
+    function prevQuestion() {
+        if (!currentQuizState) return;
+        if (currentQuizState.currentIndex > 0) {
+            currentQuizState.currentIndex--;
+            renderQuizView();
+        }
+    }
+
+    function submitQuiz() {
+        if (!currentQuizState) return;
+
+        // Cek apakah ada yang kosong
+        const unans = currentQuizState.answers.findIndex(a => a === null);
+        if (unans !== -1 && !confirm(`Kamu belum menjawab soal nomor ${unans+1}. Yakin mau selesai?`)) {
+            currentQuizState.currentIndex = unans;
+            renderQuizView();
+            return;
+        }
+
+        let correctCount = 0;
+        currentQuizState.questions.forEach((q, idx) => {
+            if (currentQuizState.answers[idx] === q.key) {
+                correctCount++;
+            }
+        });
+
+        const score = Math.round((correctCount / currentQuizState.questions.length) * 100);
+
+        if (currentQuizState.chapterId === 'eval') {
+            appState.evalScore = score;
+        } else {
+            appState.quizScores[currentQuizState.chapterId] = score;
+            if (!appState.completedChapters.includes(currentQuizState.chapterId)) {
+                appState.completedChapters.push(currentQuizState.chapterId);
+            }
+        }
+
+        appState.xp += score; // 1 XP per point for kids
+        checkBadgeTriggers();
+        saveState();
+
+        renderQuizResult(score, correctCount);
+    }
+
+    function renderQuizResult(score, correctCount) {
+        const main = document.getElementById('main-content');
+        if (!main || !currentQuizState) return;
+
+        const total = currentQuizState.questions.length;
+        const wrongCount = total - correctCount;
+        
+        const isPass = score >= 70;
+        const colorClass = isPass ? 'emerald' : 'amber';
+        const msg = isPass ? 'Kerja Bagus! Hebat!' : 'Jangan Menyerah, Coba Lagi!';
+
+        let html = `
+            <div class="space-y-5 fade-in pb-6">
+                <!-- Result Banner -->
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-[2rem] border-4 border-${colorClass}-100 dark:border-${colorClass}-900/30 text-center shadow-md relative overflow-hidden">
+                    <div class="w-20 h-20 bg-${colorClass}-100 dark:bg-${colorClass}-900/40 text-${colorClass}-500 rounded-full mx-auto flex items-center justify-center text-4xl mb-3 shadow-inner">
+                        <i class="fas ${isPass ? 'fa-star' : 'fa-hand-sparkles'}"></i>
+                    </div>
+                    <h2 class="text-lg font-black text-slate-800 dark:text-white">${msg}</h2>
+                    <p class="text-xs text-slate-500 font-medium mt-1 mb-3">Nilai Kuis ${currentQuizState.chapterTitle}</p>
+                    
+                    <div class="text-5xl font-black text-${colorClass}-500 mb-4">
+                        ${score}
+                    </div>
+                    
+                    <div class="flex justify-center gap-3">
+                        <div class="bg-emerald-50 dark:bg-emerald-900/20 border-2 border-emerald-200 dark:border-emerald-800 px-4 py-2 rounded-2xl">
+                            <div class="text-emerald-500 font-black text-lg">${correctCount}</div>
+                            <div class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mt-1">Benar</div>
+                        </div>
+                        <div class="bg-rose-50 dark:bg-rose-900/20 border-2 border-rose-200 dark:border-rose-800 px-4 py-2 rounded-2xl">
+                            <div class="text-rose-500 font-black text-lg">${wrongCount}</div>
+                            <div class="text-[9px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-widest mt-1">Salah</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pembahasan List -->
+                <div class="space-y-4">
+                    <h3 class="font-black text-slate-700 dark:text-slate-200 text-sm flex items-center gap-2 px-2">
+                        <i class="fas fa-search text-sky-500"></i> Kunci & Pembahasan Seru!
+                    </h3>
+        `;
+
+        currentQuizState.questions.forEach((q, idx) => {
+            const userAns = currentQuizState.answers[idx];
+            const isCorrect = userAns === q.key;
+            
+            const cardBg = isCorrect ? 'bg-emerald-50 dark:bg-emerald-900/10' : 'bg-rose-50 dark:bg-rose-900/10';
+            const cardBorder = isCorrect ? 'border-emerald-200 dark:border-emerald-800/50' : 'border-rose-200 dark:border-rose-800/50';
+
+            html += `
+                <div class="${cardBg} p-4 rounded-3xl border-2 ${cardBorder} space-y-3 relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="w-7 h-7 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center font-black text-xs text-slate-500 shadow-sm">${idx + 1}</span>
+                        <span class="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-white dark:bg-slate-800 ${isCorrect ? 'text-emerald-500 shadow-sm' : 'text-rose-500 shadow-sm'}">
+                            ${isCorrect ? '<i class="fas fa-check mr-1"></i> Benar' : '<i class="fas fa-times mr-1"></i> Kurang Tepat'}
+                        </span>
+                    </div>
+                    <p class="font-bold text-slate-700 dark:text-slate-200 text-xs leading-relaxed">${q.question}</p>
+                    
+                    <div class="bg-white dark:bg-slate-800 p-3 rounded-2xl border-2 border-slate-100 dark:border-slate-700 space-y-2">
+                        <div class="flex items-start gap-2">
+                            <span class="text-slate-400 text-[10px] w-12 font-bold shrink-0">Jawabmu:</span>
+                            <span class="font-bold text-xs ${isCorrect ? 'text-emerald-500' : 'text-rose-500'}">${userAns !== null ? q.options[userAns] : 'Kosong'}</span>
+                        </div>
+                        ${!isCorrect ? `
+                        <div class="flex items-start gap-2 pt-2 border-t-2 border-slate-50 dark:border-slate-700/50">
+                            <span class="text-slate-400 text-[10px] w-12 font-bold shrink-0">Benarnya:</span>
+                            <span class="font-bold text-xs text-emerald-500">${q.options[q.key]}</span>
+                        </div>
+                        ` : ''}
+                    </div>
+
+                    <div class="bg-white/50 dark:bg-slate-800/50 p-3 rounded-2xl">
+                        <span class="font-black text-[9px] text-sky-600 dark:text-sky-400 uppercase tracking-widest flex items-center gap-1.5 mb-1"><i class="fas fa-lightbulb"></i> Ingat Ini Ya!</span>
+                        <p class="leading-relaxed text-slate-600 dark:text-slate-300 text-[10px] font-medium">${q.explanation}</p>
+                    </div>
+                </div>
+            `;
+        });
+
+        html += `
+                </div>
+
+                <div class="flex gap-3 justify-end pt-4">
+                    <button onclick="${currentQuizState.chapterId === 'eval' ? 'switchTab(\'evaluasi\')' : `startQuiz(${currentQuizState.chapterId})`}" class="btn-3d flex-1 bg-slate-100 dark:bg-slate-700 border-b-4 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-black uppercase tracking-widest py-3 rounded-2xl text-[10px] hover:bg-slate-200 dark:hover:bg-slate-600 transition-all text-center">
+                        <i class="fas fa-redo mr-1"></i> Ulangi
+                    </button>
+                    <button onclick="switchTab('materi')" class="btn-3d flex-1 bg-blue-500 hover:bg-blue-400 text-white border-b-4 border-blue-600 font-black uppercase tracking-widest py-3 rounded-2xl text-[10px] transition-all text-center">
+                        Daftar Bab <i class="fas fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        main.innerHTML = html;
+    }
+
+    function renderProgres(container) {
+        const total = masterChapters.length;
+        const done = appState.completedChapters.length;
+        const pct = Math.round((done/total)*100);
+
+        container.innerHTML = `
+            <div class="space-y-5 fade-in pb-4">
+                <div class="flex items-center gap-3 mb-2 px-2">
+                    <div class="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-500 flex items-center justify-center text-lg">
+                        <i class="fas fa-chart-bar"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-black text-slate-800 dark:text-white leading-tight">Rapot Belajar</h2>
+                        <p class="text-[10px] text-slate-500 font-medium">Lihat sejauh mana kamu belajar!</p>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-3xl border-2 border-slate-100 dark:border-slate-700 space-y-4 shadow-sm">
+                    <div class="flex justify-between items-end">
+                        <span class="text-xs font-black text-slate-500 uppercase tracking-widest">Target Lulus</span>
+                        <span class="text-emerald-500 font-black text-lg">${pct}%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-4 overflow-hidden border-2 border-slate-200 dark:border-slate-600">
+                        <div class="bg-emerald-400 h-4 rounded-full" style="width: ${pct}%"></div>
+                    </div>
+                    <div class="text-right text-[10px] text-slate-500 font-bold uppercase tracking-widest">${done} dari ${total} Bab Selesai</div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 rounded-3xl border-2 border-slate-100 dark:border-slate-700 overflow-hidden shadow-sm">
+                    <div class="p-4 bg-slate-50 dark:bg-slate-700/50 border-b-2 border-slate-100 dark:border-slate-700 font-black text-[11px] text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                        <i class="fas fa-list-ol"></i> Nilai Kuis per Bab
+                    </div>
+                    <div class="divide-y-2 divide-slate-50 dark:divide-slate-700/50 max-h-80 overflow-y-auto custom-scrollbar">
+                        ${masterChapters.map(ch => {
+                            const score = appState.quizScores[ch.id];
+                            const badgeColor = score >= 70 ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 border-emerald-300' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 border-amber-300';
+                            
+                            return `
+                                <div class="p-4 flex justify-between items-center hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                                    <div class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate pr-2"><span class="text-slate-400 mr-1">#${ch.id}</span> ${ch.title}</div>
+                                    <div class="shrink-0">
+                                        ${score !== undefined ? `
+                                            <span class="px-2 py-1 rounded-lg border font-black text-[10px] ${badgeColor}">
+                                                ${score}
+                                            </span>
+                                        ` : '<span class="text-slate-300 dark:text-slate-600 font-bold text-[10px]">-</span>'}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderPrestasi(container) {
+        checkBadgeTriggers();
+        container.innerHTML = `
+            <div class="space-y-4 fade-in pb-4">
+                <div class="flex items-center justify-between mb-2 px-2">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-500 flex items-center justify-center text-lg">
+                            <i class="fas fa-medal"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-base font-black text-slate-800 dark:text-white leading-tight">Lencana Ceria</h2>
+                            <p class="text-[10px] text-slate-500 font-medium">Kumpulkan semuanya!</p>
+                        </div>
+                    </div>
+                    <button onclick="resetState()" class="text-rose-400 hover:text-rose-500 text-xs p-2 bg-rose-50 dark:bg-rose-900/20 rounded-xl" title="Hapus semua data">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    ${allBadges.map(b => {
+                        const isUnlocked = appState.badgesUnlocked.includes(b.id);
+                        const cardStyle = isUnlocked 
+                            ? `border-2 border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm` 
+                            : `border-2 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 opacity-60 grayscale`;
+                        
+                        const iconStyle = isUnlocked
+                            ? b.color + ' border-2 shadow-inner'
+                            : `bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 border-2`;
+
+                        return `
+                            <div class="p-4 rounded-3xl ${cardStyle} text-center flex flex-col items-center justify-between gap-2 transition-all">
+                                <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mb-1 ${iconStyle}">
+                                    <i class="fas ${b.icon}"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-black text-slate-700 dark:text-slate-200 text-[11px] leading-tight">${b.name}</h3>
+                                    <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-1 font-medium">${b.desc}</p>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    // Auto-init on load
+    window.onload = initApp;
+</script>
+</body>
+</html>

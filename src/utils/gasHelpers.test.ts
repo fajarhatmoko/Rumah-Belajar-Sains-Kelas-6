@@ -1,0 +1,234 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mergeQuestionBank,
+  normalizeGasAdmin,
+  normalizeGasQuestion,
+  normalizeGasSettings,
+  normalizeGasStudent,
+  parseStudentImportText,
+  sanitizeImageUrl,
+  stripDataUrlBase64,
+  validateGasUrl,
+} from './gasHelpers';
+import { officialSlemanEvaluasiQuestions } from '../data/curriculum';
+import type { QuizQuestion } from '../types';
+
+test('validateGasUrl accepts valid HTTPS Apps Script URLs and rejects unsafe schemes', () => {
+  const valid = validateGasUrl('https://script.google.com/macros/s/abc123/exec');
+  assert.equal(valid.ok, true);
+
+  assert.equal(validateGasUrl('http://script.google.com/macros/s/abc/exec').ok, false);
+  assert.equal(validateGasUrl('javascript:alert(1)').ok, false);
+  assert.equal(validateGasUrl('https://localhost:3000/exec').ok, false);
+  assert.equal(validateGasUrl('').ok, false);
+});
+
+test('sanitizeImageUrl allows http/https and /assets/ paths while blocking unsafe URLs', () => {
+  assert.equal(
+    sanitizeImageUrl('https://drive.google.com/uc?export=view&id=123'),
+    'https://drive.google.com/uc?export=view&id=123'
+  );
+  assert.equal(
+    sanitizeImageUrl('/assets/tkad-p4/soal_01_mata.png'),
+    '/assets/tkad-p4/soal_01_mata.png'
+  );
+  assert.equal(sanitizeImageUrl('//evil.example/img.png'), null);
+  assert.equal(sanitizeImageUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeImageUrl('data:text/html,<script>'), null);
+});
+
+test('stripDataUrlBase64 extracts mimeType and raw base64 payload', () => {
+  const parsed = stripDataUrlBase64('data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+  assert.equal(parsed.mimeType, 'image/jpeg');
+  assert.equal(parsed.base64, '/9j/4AAQSkZJRg==');
+});
+
+test('normalizeGasAdmin and normalizeGasStudent parse Google Sheets row schemas', () => {
+  const admin = normalizeGasAdmin({
+    admin_id: 'ADM-001',
+    username: 'admin',
+    nama_lengkap: 'Administrator Utama',
+    role: 'superadmin',
+    created_at: '2026-11-29T11:00:00Z',
+    last_login: '',
+  });
+  assert.equal(admin.id, 'ADM-001');
+  assert.equal(admin.name, 'Administrator Utama');
+  assert.equal(admin.role, 'superadmin');
+
+  const student = normalizeGasStudent({
+    student_id: 'STU-001',
+    username: 'alya.6a',
+    nama_lengkap: 'Alya Putri',
+    kelas: '6a',
+    total_poin: 240,
+    bab_selesai: '[1,2]',
+    badges: '["b1"]',
+    progress: JSON.stringify({
+      xp: 240,
+      completedChapters: [1, 2],
+      quizScores: { 1: 100, 2: 90 },
+      badgesUnlocked: ['b1'],
+      lastStudiedChapter: 3,
+      evalScore: null,
+    }),
+  });
+  assert.equal(student.id, 'STU-001');
+  assert.equal(student.kelas, '6A');
+  assert.equal(student.progress.xp, 240);
+  assert.deepEqual(student.progress.completedChapters, [1, 2]);
+  assert.equal(student.progress.quizScores[1], 100);
+});
+
+test('normalizeGasQuestion parses PG, MCMA, and Kategori from sheet rows', () => {
+  const mcma = normalizeGasQuestion({
+    question_id: 'q_mcma_1',
+    chapter_id: 2,
+    type: 'mcma',
+    indicator: 'Ciri khusus',
+    cognitive: 'C3',
+    question: 'Pilih ciri kaktus!',
+    gambar_url: 'https://lh3.googleusercontent.com/d/xyz',
+    options: JSON.stringify(['Daun duri', 'Batang tebal', 'Akar pendek']),
+    keys: JSON.stringify([0, 1]),
+    explanation: 'Daun duri kurangi penguapan.',
+  });
+  assert.ok(mcma);
+  assert.equal(mcma.type, 'mcma');
+  assert.equal(mcma.imageUrl, 'https://lh3.googleusercontent.com/d/xyz');
+  assert.deepEqual(mcma.keys, [0, 1]);
+
+  const kategori = normalizeGasQuestion({
+    question_id: 'q_kat_1',
+    chapter_id: 'eval',
+    type: 'kategori',
+    indicator: 'Energi',
+    cognitive: 'C4',
+    question: 'Tentukan Benar/Salah:',
+    categories: JSON.stringify(['Sesuai', 'Tidak Sesuai']),
+    statements: JSON.stringify([
+      { text: 'Panel surya ubah cahaya jadi listrik', answer: 0 },
+      { text: 'Batu bara terbarukan', answer: 1 },
+    ]),
+    explanation: 'Pembahasan energi.',
+  });
+  assert.ok(kategori);
+  assert.equal(kategori.chapterId, 'eval');
+  assert.deepEqual(kategori.categories, ['Sesuai', 'Tidak Sesuai']);
+  assert.equal(kategori.statements?.length, 2);
+});
+
+test('mergeQuestionBank overrides defaults with sheet edits and filters deleted IDs', () => {
+  const defaults: QuizQuestion[] = [
+    {
+      id: 'q_1_1',
+      chapterId: 1,
+      type: 'pg',
+      indicator: 'Produsen',
+      cognitive: 'C2',
+      question: 'Soal asli',
+      options: ['A', 'B'],
+      key: 0,
+      explanation: 'Penjelasan',
+    },
+    {
+      id: 'q_1_2',
+      chapterId: 1,
+      type: 'pg',
+      indicator: 'Hapus',
+      cognitive: 'C2',
+      question: 'Akan dihapus',
+      options: ['A', 'B'],
+      key: 1,
+      explanation: 'Penjelasan',
+    },
+  ];
+  const sheet: QuizQuestion[] = [
+    {
+      id: 'q_custom_1',
+      chapterId: 1,
+      type: 'pg',
+      indicator: 'Baru',
+      cognitive: 'C3',
+      question: 'Soal custom',
+      options: ['X', 'Y'],
+      key: 1,
+      explanation: 'Baru',
+      isCustom: true,
+    },
+    {
+      id: 'q_1_1',
+      chapterId: 1,
+      type: 'pg',
+      indicator: 'Produsen Edit',
+      cognitive: 'C2',
+      question: 'Soal sudah diedit',
+      options: ['A', 'B'],
+      key: 1,
+      explanation: 'Updated',
+      isCustom: true,
+    },
+  ];
+
+  const merged = mergeQuestionBank(defaults, sheet, ['q_1_2']);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 'q_custom_1');
+  assert.equal(merged[1].question, 'Soal sudah diedit');
+});
+
+test('parseStudentImportText parses CSV and Excel TSV rows with header skipping', () => {
+  const csv = [
+    'Nama Lengkap,Username/NIS,Kelas,Kata Sandi',
+    'Nadia Sari,nadia.6a,6A,sandi123',
+    'Budi Santoso,budi.6b,6b,1234',
+    'X,bad user,6C,12',
+    'Duplikat,nadia.6a,6A,pass1',
+  ].join('\n');
+
+  const parsed = parseStudentImportText(csv);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0].username, 'nadia.6a');
+  assert.equal(parsed.rows[1].kelas, '6B');
+  assert.equal(parsed.skipped.length, 2);
+});
+
+test('normalizeGasSettings applies safe defaults and passingScore bounds', () => {
+  const settings = normalizeGasSettings({
+    schoolName: 'SDN 1 Nusantara',
+    passingScore: 75,
+    allowStudentRegistration: false,
+  });
+  assert.equal(settings.schoolName, 'SDN 1 Nusantara');
+  assert.equal(settings.passingScore, 75);
+  assert.equal(settings.allowStudentRegistration, false);
+});
+
+test('officialSlemanEvaluasiQuestions contains 30 Paket 4 TKAD questions with valid schemas and images', () => {
+  assert.equal(officialSlemanEvaluasiQuestions.length, 30);
+
+  let withImages = 0;
+  for (const q of officialSlemanEvaluasiQuestions) {
+    assert.equal(q.chapterId, 'eval');
+    assert.ok(q.question.length > 10, `Question ${q.id} should have prompt text`);
+    assert.ok(q.explanation.length > 10, `Question ${q.id} should have explanation`);
+
+    if (q.imageUrl) {
+      withImages += 1;
+      assert.equal(sanitizeImageUrl(q.imageUrl), q.imageUrl, `Invalid imageUrl on ${q.id}`);
+    }
+
+    if (q.type === 'pg') {
+      assert.ok(Array.isArray(q.options) && q.options.length === 4, `PG options on ${q.id}`);
+      assert.ok(typeof q.key === 'number' && q.key >= 0 && q.key < 4, `PG key on ${q.id}`);
+    } else if (q.type === 'mcma') {
+      assert.ok(Array.isArray(q.options) && q.options.length === 3, `MCMA options on ${q.id}`);
+      assert.ok(Array.isArray(q.keys) && q.keys.length >= 2, `MCMA keys on ${q.id}`);
+    } else {
+      assert.equal(q.type, 'kategori');
+      assert.ok(Array.isArray(q.statements) && q.statements.length === 3, `Kategori statements on ${q.id}`);
+    }
+  }
+
+  assert.equal(withImages, 21);
+});

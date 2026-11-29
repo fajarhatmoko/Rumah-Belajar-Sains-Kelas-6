@@ -1,0 +1,512 @@
+import type {
+  AdminAccount,
+  AppSettings,
+  KategoriStatement,
+  QuestionType,
+  QuizAnswerDetail,
+  QuizQuestion,
+  QuizResultRecord,
+  StudentProgress,
+  StudentSummary,
+} from '../types';
+import { computeStudentStats, computeUnlockedBadges } from './learningLogic';
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  schoolName: 'Rumah Belajar Sains Kelas 6',
+  academicYear: '2025/2026',
+  passingScore: 70,
+  allowStudentRegistration: true,
+  deletedQuestionIds: [],
+};
+
+export function createEmptyProgress(): StudentProgress {
+  return {
+    xp: 0,
+    level: 1,
+    completedChapters: [],
+    quizScores: {},
+    badgesUnlocked: [],
+    lastStudiedChapter: 1,
+    evalScore: null,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function safeJsonParse<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return fallback;
+    try {
+      return JSON.parse(trimmed) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return value as T;
+}
+
+function parseNumberList(value: unknown): number[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => Number(item))
+      .filter((n) => Number.isInteger(n) && n >= 0);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      const parsed = safeJsonParse<unknown[]>(trimmed, []);
+      return Array.isArray(parsed)
+        ? parsed.map(Number).filter((n) => Number.isInteger(n) && n >= 0)
+        : [];
+    }
+    return trimmed
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 0);
+  }
+  return [];
+}
+
+function parseStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      const parsed = safeJsonParse<unknown[]>(trimmed, []);
+      return Array.isArray(parsed)
+        ? parsed.map((item) => String(item ?? '').trim()).filter(Boolean)
+        : [];
+    }
+    return trimmed
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export function validateGasUrl(rawUrl: string): { ok: true; url: string } | { ok: false; error: string } {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'URL Google Apps Script wajib diisi.' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Format URL tidak valid.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'URL endpoint harus menggunakan protokol HTTPS.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.local') ||
+    host.startsWith('192.168.') ||
+    host.startsWith('10.')
+  ) {
+    return { ok: false, error: 'Host lokal atau jaringan privat tidak diizinkan.' };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+export function sanitizeImageUrl(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (
+    (trimmed.startsWith('/assets/') || trimmed.startsWith('/api/uploads/')) &&
+    !trimmed.startsWith('//')
+  ) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function stripDataUrlBase64(dataUrl: string): { base64: string; mimeType: string } {
+  const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!match) {
+    return { base64: dataUrl.trim(), mimeType: 'image/jpeg' };
+  }
+  return {
+    mimeType: match[1] || 'image/jpeg',
+    base64: match[2] || '',
+  };
+}
+
+export function normalizeGasAdmin(raw: Record<string, unknown>): AdminAccount {
+  return {
+    id: String(raw.admin_id ?? raw.id ?? ''),
+    username: String(raw.username ?? '').trim().toLowerCase(),
+    name: String(raw.nama_lengkap ?? raw.name ?? raw.username ?? 'Admin').trim(),
+    role: String(raw.role ?? 'admin').trim() || 'admin',
+    createdAt: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
+    lastLogin: String(raw.last_login ?? raw.lastLogin ?? ''),
+  };
+}
+
+export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummary {
+  const rawProgress = safeJsonParse<Partial<StudentProgress>>(raw.progress, {});
+  const completedFromRow = parseNumberList(raw.bab_selesai ?? raw.completedChapters);
+  const completedFromProgress = Array.isArray(rawProgress.completedChapters)
+    ? rawProgress.completedChapters.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 34)
+    : [];
+  const completedChapters = Array.from(
+    new Set(completedFromProgress.length > 0 ? completedFromProgress : completedFromRow)
+  ).sort((a, b) => a - b);
+
+  const badgesFromRow = parseStringList(raw.badges ?? raw.badgesUnlocked);
+  const badgesFromProgress = Array.isArray(rawProgress.badgesUnlocked)
+    ? rawProgress.badgesUnlocked.map(String)
+    : [];
+  const rawScores = safeJsonParse<Record<string, unknown>>(
+    raw.quiz_scores ?? raw.quizScores ?? rawProgress.quizScores,
+    {}
+  );
+  const quizScores: Record<number, number> = {};
+  Object.entries(rawScores).forEach(([k, v]) => {
+    const chId = Number(k);
+    const sc = Number(v);
+    if (Number.isInteger(chId) && chId >= 1 && chId <= 34 && Number.isFinite(sc)) {
+      quizScores[chId] = Math.max(0, Math.min(100, Math.round(sc)));
+    }
+  });
+
+  const xpRaw = Number(rawProgress.xp ?? raw.total_poin ?? raw.xp ?? 0);
+  const xp = Number.isFinite(xpRaw) && xpRaw >= 0 ? Math.round(xpRaw) : 0;
+
+  const evalRaw = rawProgress.evalScore ?? raw.eval_score ?? raw.evalScore;
+  const evalScore =
+    evalRaw !== null && evalRaw !== undefined && evalRaw !== '' && Number.isFinite(Number(evalRaw))
+      ? Math.max(0, Math.min(100, Math.round(Number(evalRaw))))
+      : null;
+
+  const lastChapterRaw = Number(rawProgress.lastStudiedChapter ?? raw.last_studied_chapter ?? 1);
+  const lastStudiedChapter =
+    Number.isInteger(lastChapterRaw) && lastChapterRaw >= 1 && lastChapterRaw <= 34
+      ? lastChapterRaw
+      : 1;
+
+  const baseProgress: StudentProgress = {
+    xp,
+    level: Math.max(1, Math.floor(xp / 150) + 1),
+    completedChapters,
+    quizScores,
+    badgesUnlocked: Array.from(
+      new Set(badgesFromProgress.length > 0 ? badgesFromProgress : badgesFromRow)
+    ),
+    lastStudiedChapter,
+    evalScore,
+    updatedAt: String(rawProgress.updatedAt ?? raw.updated_at ?? raw.updatedAt ?? new Date().toISOString()),
+  };
+  baseProgress.badgesUnlocked = computeUnlockedBadges(baseProgress);
+  baseProgress.level = computeStudentStats(baseProgress).level;
+
+  const hasPassword =
+    raw.hasPassword !== undefined
+      ? Boolean(raw.hasPassword)
+      : Boolean(String(raw.password ?? raw.pin ?? raw.password_hash ?? '').trim() || raw.student_id || raw.id);
+
+  return {
+    id: String(raw.student_id ?? raw.id ?? ''),
+    name: String(raw.nama_lengkap ?? raw.name ?? '').trim(),
+    username: String(raw.username ?? raw.nis ?? raw.student_id ?? '').trim().toLowerCase(),
+    kelas: String(raw.kelas ?? '6A').trim().toUpperCase() || '6A',
+    hasPassword,
+    createdAt: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
+    progress: baseProgress,
+  };
+}
+
+export function normalizeGasQuestion(raw: Record<string, unknown>): QuizQuestion | null {
+  const id = String(raw.question_id ?? raw.id ?? '').trim();
+  if (!id) return null;
+
+  const rawChapter = raw.chapter_id ?? raw.chapterId;
+  const chapterId: number | 'eval' =
+    rawChapter === 'eval' || String(rawChapter).toLowerCase() === 'eval'
+      ? 'eval'
+      : Number(rawChapter);
+  if (chapterId !== 'eval' && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+    return null;
+  }
+
+  const rawType = String(raw.type ?? raw.tipe_soal ?? 'pg').trim().toLowerCase();
+  const type: QuestionType =
+    rawType === 'mcma' || rawType === 'kategori' || rawType === 'pg' ? rawType : 'pg';
+
+  const question = String(raw.question ?? raw.pertanyaan ?? '').trim();
+  if (!question) return null;
+
+  const indicator = String(raw.indicator ?? raw.indikator ?? 'Literasi Sains').trim();
+  const cognitive = String(raw.cognitive ?? raw.kognitif ?? 'C3 (Menerapkan)').trim();
+  const explanation = String(raw.explanation ?? raw.pembahasan ?? '').trim();
+  const imageUrl = sanitizeImageUrl(raw.gambar_url ?? raw.imageUrl ?? raw.image_url);
+
+  if (type === 'pg') {
+    const parsedOpts = safeJsonParse<unknown[]>(raw.options ?? raw.pilihan, []);
+    const options = Array.isArray(parsedOpts) ? parsedOpts.map((o) => String(o ?? '')) : [];
+    const key = Number(raw.key ?? raw.kunci ?? 0);
+    return {
+      id,
+      chapterId,
+      type: 'pg',
+      indicator,
+      cognitive,
+      question,
+      imageUrl,
+      options,
+      key: Number.isInteger(key) && key >= 0 ? key : 0,
+      explanation,
+      isCustom: raw.isCustom !== undefined ? Boolean(raw.isCustom) : true,
+    };
+  }
+
+  if (type === 'mcma') {
+    const parsedOpts = safeJsonParse<unknown[]>(raw.options ?? raw.pilihan, []);
+    const options = Array.isArray(parsedOpts) ? parsedOpts.map((o) => String(o ?? '')) : [];
+    const parsedKeys = safeJsonParse<unknown[]>(raw.keys ?? raw.kunci_mcma, []);
+    const keys = Array.isArray(parsedKeys)
+      ? parsedKeys.map(Number).filter((k) => Number.isInteger(k) && k >= 0)
+      : [];
+    return {
+      id,
+      chapterId,
+      type: 'mcma',
+      indicator,
+      cognitive,
+      question,
+      imageUrl,
+      options,
+      keys,
+      explanation,
+      isCustom: raw.isCustom !== undefined ? Boolean(raw.isCustom) : true,
+    };
+  }
+
+  const parsedCats = safeJsonParse<unknown[]>(raw.categories ?? raw.kategori_label, ['Benar', 'Salah']);
+  const categories: [string, string] = [
+    String(parsedCats[0] ?? 'Benar'),
+    String(parsedCats[1] ?? 'Salah'),
+  ];
+  const parsedStmts = safeJsonParse<Array<Record<string, unknown>>>(
+    raw.statements ?? raw.pernyataan,
+    []
+  );
+  const statements: KategoriStatement[] = Array.isArray(parsedStmts)
+    ? parsedStmts.map((s) => ({
+        text: String(s?.text ?? ''),
+        answer: Number(s?.answer) === 1 ? 1 : 0,
+      }))
+    : [];
+
+  return {
+    id,
+    chapterId,
+    type: 'kategori',
+    indicator,
+    cognitive,
+    question,
+    imageUrl,
+    categories,
+    statements,
+    explanation,
+    isCustom: raw.isCustom !== undefined ? Boolean(raw.isCustom) : true,
+  };
+}
+
+export function normalizeGasQuizResult(raw: Record<string, unknown>): QuizResultRecord {
+  const rawChapter = raw.chapter_id ?? raw.chapterId;
+  const chapterId: number | 'eval' =
+    rawChapter === 'eval' || String(rawChapter).toLowerCase() === 'eval'
+      ? 'eval'
+      : Number(rawChapter) || 1;
+  const details = safeJsonParse<QuizAnswerDetail[]>(raw.details ?? raw.detail_jawaban, []);
+
+  return {
+    id: String(raw.result_id ?? raw.id ?? `${raw.student_id ?? 'stu'}_${chapterId}_${raw.submitted_at ?? ''}`),
+    studentId: String(raw.student_id ?? raw.studentId ?? ''),
+    studentName: String(raw.nama_lengkap ?? raw.studentName ?? raw.username ?? ''),
+    username: String(raw.username ?? ''),
+    kelas: String(raw.kelas ?? ''),
+    chapterId,
+    chapterTitle: String(raw.chapter_title ?? raw.chapterTitle ?? (chapterId === 'eval' ? 'Evaluasi Akhir TKAD' : `Bab ${chapterId}`)),
+    score: Number(raw.score ?? raw.nilai ?? 0) || 0,
+    correctCount: Number(raw.correct_count ?? raw.correctCount ?? 0) || 0,
+    wrongCount: Number(raw.wrong_count ?? raw.wrongCount ?? 0) || 0,
+    totalQuestions: Number(raw.total_questions ?? raw.totalQuestions ?? 0) || 0,
+    details: Array.isArray(details) ? details : [],
+    submittedAt: String(raw.submitted_at ?? raw.submittedAt ?? raw.timestamp ?? new Date().toISOString()),
+  };
+}
+
+export function normalizeGasSettings(raw: unknown): AppSettings {
+  const obj = safeJsonParse<Record<string, unknown>>(raw, {});
+  const rawPassing = Number(obj.passingScore ?? obj.kkm ?? DEFAULT_APP_SETTINGS.passingScore);
+  const passingScore =
+    Number.isFinite(rawPassing) && rawPassing >= 10 && rawPassing <= 100
+      ? Math.round(rawPassing)
+      : DEFAULT_APP_SETTINGS.passingScore;
+
+  const allowStudentRegistration =
+    obj.allowStudentRegistration !== undefined
+      ? Boolean(obj.allowStudentRegistration === true || obj.allowStudentRegistration === 'true')
+      : obj.izinkan_daftar !== undefined
+      ? Boolean(obj.izinkan_daftar === true || obj.izinkan_daftar === 'true')
+      : DEFAULT_APP_SETTINGS.allowStudentRegistration;
+
+  return {
+    schoolName: String(obj.schoolName ?? obj.nama_sekolah ?? DEFAULT_APP_SETTINGS.schoolName).trim() || DEFAULT_APP_SETTINGS.schoolName,
+    academicYear: String(obj.academicYear ?? obj.tahun_ajaran ?? DEFAULT_APP_SETTINGS.academicYear).trim() || DEFAULT_APP_SETTINGS.academicYear,
+    passingScore,
+    allowStudentRegistration,
+    deletedQuestionIds: parseStringList(obj.deletedQuestionIds ?? obj.soal_dihapus),
+  };
+}
+
+export function mergeQuestionBank(
+  defaultQuestions: QuizQuestion[],
+  sheetQuestions: QuizQuestion[],
+  deletedIds: string[] = []
+): QuizQuestion[] {
+  const deletedSet = new Set(deletedIds);
+  const sheetById = new Map<string, QuizQuestion>();
+  const newCustomQuestions: QuizQuestion[] = [];
+  const defaultIds = new Set(defaultQuestions.map((q) => q.id));
+
+  sheetQuestions.forEach((q) => {
+    if (deletedSet.has(q.id)) return;
+    if (defaultIds.has(q.id)) {
+      sheetById.set(q.id, q);
+    } else {
+      newCustomQuestions.push(q);
+    }
+  });
+
+  const mergedDefaults = defaultQuestions
+    .filter((q) => !deletedSet.has(q.id))
+    .map((q) => sheetById.get(q.id) ?? q);
+
+  return [...newCustomQuestions, ...mergedDefaults];
+}
+
+export interface ParsedStudentImportRow {
+  name: string;
+  username: string;
+  kelas: string;
+  password: string;
+}
+
+export interface StudentImportParseResult {
+  rows: ParsedStudentImportRow[];
+  skipped: Array<{ line: number; reason: string }>;
+}
+
+function splitDelimitedLine(line: string, delimiter: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+export function parseStudentImportText(rawText: string): StudentImportParseResult {
+  const lines = rawText
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return { rows: [], skipped: [] };
+  }
+
+  const firstLine = lines[0];
+  const delimiter = firstLine.includes('\t')
+    ? '\t'
+    : firstLine.includes(';')
+    ? ';'
+    : ',';
+
+  const rows: ParsedStudentImportRow[] = [];
+  const skipped: Array<{ line: number; reason: string }> = [];
+  const seenUsernames = new Set<string>();
+
+  lines.forEach((line, index) => {
+    const cols = splitDelimitedLine(line, delimiter);
+    const firstColLower = (cols[0] ?? '').toLowerCase();
+    const secondColLower = (cols[1] ?? '').toLowerCase();
+
+    // Auto-skip header row
+    if (
+      index === 0 &&
+      (firstColLower.includes('nama') ||
+        firstColLower === 'name' ||
+        secondColLower.includes('username') ||
+        secondColLower === 'nis')
+    ) {
+      return;
+    }
+
+    const name = (cols[0] ?? '').trim();
+    const username = (cols[1] ?? '').trim().toLowerCase();
+    const kelas = (cols[2] ?? '6A').trim().toUpperCase() || '6A';
+    const password = (cols[3] ?? '1234').trim() || '1234';
+
+    if (name.length < 2) {
+      skipped.push({ line: index + 1, reason: 'Nama minimal 2 karakter.' });
+      return;
+    }
+    if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
+      skipped.push({ line: index + 1, reason: `Username "${username}" tidak valid.` });
+      return;
+    }
+    if (password.length < 4) {
+      skipped.push({ line: index + 1, reason: 'Kata sandi minimal 4 karakter.' });
+      return;
+    }
+    if (seenUsernames.has(username)) {
+      skipped.push({ line: index + 1, reason: `Username "${username}" duplikat.` });
+      return;
+    }
+
+    seenUsernames.add(username);
+    rows.push({ name, username, kelas, password });
+  });
+
+  return { rows, skipped };
+}
