@@ -11,7 +11,13 @@ import {
   stripDataUrlBase64,
   validateGasUrl,
 } from './gasHelpers';
-import { officialSlemanEvaluasiQuestions } from '../data/curriculum';
+import {
+  getChapterDetail,
+  getTopicInfo,
+  masterChapters,
+  officialSlemanEvaluasiQuestions,
+  topicsInfo,
+} from '../data/curriculum';
 import type { QuizQuestion } from '../types';
 
 test('validateGasUrl accepts valid HTTPS Apps Script URLs and rejects unsafe schemes', () => {
@@ -231,4 +237,64 @@ test('officialSlemanEvaluasiQuestions contains 30 Paket 4 TKAD questions with va
   }
 
   assert.equal(withImages, 21);
+});
+
+test('all 34 chapters have unique valid YouTube IDs matching the updated dataset and detailed content', () => {
+  const expectedYoutubeIds: Record<number, string> = {
+    1: 'Ibv6duDhWeU',
+    2: '-oL3m-BkMC4',
+    3: 'nB7HNBsJNFc',
+    4: 'HoiWcywfRHg',
+    5: 'SMS416WHYPc',
+    6: 'P7Q9qst71Fc',
+    7: 'bcLnAeYPynw',
+    8: 'UZzqoJF8K-k',
+    9: 'GfuDWkt88bc',
+    10: 'AKW3Zen8DD4',
+    11: '8gvvB9POcVQ',
+    12: '3HRDOa8jomA',
+    13: '_vMIvibgEcg',
+    14: 'PrH5Uwy6IDc',
+    15: 'SMN-d94RWtQ',
+    16: 'QkO5IR8swNg',
+    17: '2WLDLdR69Vc',
+    18: 'LNKMtlCuOvU',
+    19: 'b2zRk9xGapo',
+    20: 'DW3_nPSv1fs',
+    21: 'AyTk5L6Usqw',
+    22: 'aGCoygjCSGY',
+    23: '-whzxEfRcmQ',
+    24: 'icW71M07P30',
+    25: 'nuH1lNBXLRw',
+    26: 'mgKTvx7jmQ4',
+    27: 'pNZRNH9lyOk',
+    28: 'sIEIxvbqxHM',
+    29: 'zTehAP1I_uQ',
+    30: 'vZaxn6w0cQk',
+    31: 'wAr5DARC6rc',
+    32: '9awMyKdSnko',
+    33: '4VeDjYu87SQ',
+    34: 'lYznomaVWNc',
+  };
+
+  assert.equal(masterChapters.length, 34);
+  const seenIds = new Set<string>();
+
+  for (const ch of masterChapters) {
+    const topic = topicsInfo[ch.id];
+    assert.ok(topic, `Missing topicsInfo for chapter ${ch.id}`);
+    assert.match(topic.ytId, /^[a-zA-Z0-9_-]{11}$/, `Invalid ytId format for chapter ${ch.id}`);
+    assert.equal(topic.ytId, expectedYoutubeIds[ch.id], `Unexpected ytId for chapter ${ch.id}`);
+    assert.equal(getTopicInfo(ch.id).ytId, expectedYoutubeIds[ch.id]);
+    assert.ok(topic.desc.length > 20, `Missing desc for chapter ${ch.id}`);
+    assert.ok(topic.tips.length > 20, `Missing tips for chapter ${ch.id}`);
+    seenIds.add(topic.ytId);
+
+    const detail = getChapterDetail(ch.id, ch.title);
+    assert.ok(detail.points.length >= 2, `Missing key points for chapter ${ch.id}`);
+    assert.ok(detail.caseStudy.length > 20, `Missing caseStudy for chapter ${ch.id}`);
+    assert.ok(detail.misconception.length > 20, `Missing misconception for chapter ${ch.id}`);
+  }
+
+  assert.equal(seenIds.size, 34);
 });
