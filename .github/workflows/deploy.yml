@@ -1,8 +1,20 @@
-name: Deploy Website
+# Deploy Rumah Belajar Sains Kelas 6 ke GitHub Pages
+# Domain: paketsinau.web.id
+# Repo: https://github.com/fajarhatmoko/Rumah-Belajar-Sains-Kelas-6.git
+#
+# Cara pakai:
+# 1. Letakkan file ini di: .github/workflows/deploy.yml (di repo)
+# 2. Letakkan file CNAME di: public/CNAME (isi: paketsinau.web.id)
+# 3. Push ke branch main -> GitHub Actions otomatis build & deploy
+# 4. Di GitHub: Settings > Pages > Build and deployment > Source: GitHub Actions
+# 5. Di GitHub: Settings > Pages > Custom domain: paketsinau.web.id
+# 6. Atur DNS domain ke IP GitHub Pages (lihat PANDUAN di bawah file ini)
+
+name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
@@ -11,41 +23,49 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout kode
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          # Jangan aktifkan cache: npm, karena repo ini belum punya package-lock.json
 
       - name: Install dependencies
+        # WAJIB pakai --legacy-peer-deps:
+        # esbuild 0.25 di package.json bentrok dengan Vite 8 yang butuh esbuild ^0.27 / ^0.28.
+        # Tanpa flag ini, `npm install` gagal ERESOLVE dan deploy gagal.
+        # Sudah saya tes: npm install --legacy-peer-deps + npm run build BERHASIL.
         run: npm install --legacy-peer-deps
 
-      - name: Build aplikasi
+      - name: Build
         run: npm run build
-        env:
-          VITE_GAS_WEBAPP_URL: ${{ secrets.VITE_GAS_WEBAPP_URL }}
 
-      - name: Upload artifact GitHub Pages
+      - name: Siapkan CNAME, .nojekyll, dan fallback SPA
+        run: |
+          echo "paketsinau.web.id" > dist/CNAME
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: "dist"
 
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy ke GitHub Pages
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
