@@ -1,0 +1,507 @@
+    // 3. DATA 34 BAB LITERASI SAINS KELAS 6
+    // ==========================================
+    const topicsInfo = [
+        {
+            id: 1,
+            title: "Rantai Makanan",
+            icon: "fa-seedling",
+            color: "emerald",
+            youtubeId: "Ibv6duDhWeU",
+            ringkasan: "Rantai makanan adalah peristiwa makan dan dimakan antarmakhluk hidup dengan urutan tertentu. Di dalamnya terdapat Produsen (tumbuhan hijau/fitoplankton yang berfotosintesis), Konsumen Tingkat I (herbivora), Konsumen Tingkat II & III (karnivora/omnivora), serta Dekomposer (pengurai seperti bakteri dan jamur).",
+            poinKunci: [
+                "Tanda panah (→) pada rantai makanan berarti 'dimakan oleh' dan menunjukkan arah aliran energi.",
+                "Ekosistem sawah: Padi → Tikus → Ular → Elang → Pengurai.",
+                "Ekosistem sungai: Fitoplankton → Zooplankton → Ikan Wader → Ikan Gabus → Burung Bangau.",
+                "Jika salah satu populasi punah atau diburu, populasi di bawahnya akan meledak dan di atasnya kelaparan."
+            ],
+            tipsTrik: "Perhatikan arah tanda panah! Pangkal panah adalah yang dimakan, ujung panah adalah pemangsanya. Pastikan makhluk hidup pertama selalu produsen (tumbuhan atau fitoplankton, BUKAN zooplankton)."
+        },
+        {
+            id: 2,
+            title: "Simbiosis",
+            icon: "fa-handshake",
+            color: "sky",
+            youtubeId: "-oL3m-BkMC4",
+            ringkasan: "Simbiosis adalah hubungan erat yang khas antara dua jenis makhluk hidup yang hidup berdampingan. Simbiosis terbagi menjadi Mutualisme (+/+ saling menguntungkan), Komensalisme (+/0 satu untung, satu tidak dirugikan), Parasitisme (+/- satu untung, satu dirugikan), dan Amensalisme (-/0 satu dirugikan, satu tidak terpengaruh).",
+            poinKunci: [
+                "Mutualisme: Kupu-kupu & bunga, burung jalak & kerbau, burung pemakan biji benalu & tanaman benalu (burung kenyang, biji benalu tersebar).",
+                "Komensalisme: Anggrek/tanduk rusa & pohon mangga, ikan remora & hiu, sirih & pohon inang.",
+                "Parasitisme: Tali putri & tanaman pagar, benalu & pohon pinus, bunga Rafflesia & akar pohon inang, kutu & manusia."
+            ],
+            tipsTrik: "Hati-hati pada kasus burung & benalu: antara benalu dengan pohon inang adalah PARASITISME, tetapi antara burung dengan biji benalu adalah MUTUALISME karena burung membantu penyebaran biji benalu!"
+        },
+        {
+            id: 3,
+            title: "Adaptasi Hewan dan Tumbuhan",
+            icon: "fa-paw",
+            color: "amber",
+            youtubeId: "nB7HNBsJNFc",
+            ringkasan: "Adaptasi adalah penyesuaian diri makhluk hidup terhadap lingkungannya agar tetap bertahan hidup, memperoleh makanan, dan melindungi diri dari pemangsa. Adaptasi terdiri atas adaptasi morfologi (bentuk tubuh), fisiologi (fungsi organ), dan tingkah laku.",
+            poinKunci: [
+                "Kamuflase/Mimikri: Belalang daun (bentuk mirip daun), bunglon (ubah warna kulit), gurita (ubah warna & semprot tinta).",
+                "Tumbuhan Xerofit (kering): Kaktus memiliki daun berbentuk duri untuk kurangi penguapan, batang tebal menyimpan air, akar panjang.",
+                "Tumbuhan Hidrofit (air): Teratai berdaun lebar & tipis untuk mempercepat penguapan, batang berongga untuk mengapung.",
+                "Bunga Bangkai & Rafflesia mengeluarkan bau busuk untuk menarik lalat penyerbuk; Kantong Semar menangkap serangga untuk memenuhi kebutuhan nitrogen."
+            ],
+            tipsTrik: "Bedakan tujuan adaptasi! Duri pada kaktus bertujuan MENGURANGI PENGUAPAN, sedangkan duri pada mawar/salak/durian bertujuan MELINDUNGI DIRI dari pemangsa."
+        },
+        {
+            id: 4,
+            title: "Pelestarian Lingkungan",
+            icon: "fa-globe-asia",
+            color: "teal",
+            youtubeId: "HoiWcywfRHg",
+            ringkasan: "Pelestarian lingkungan bertujuan menjaga keseimbangan ekosistem dan mencegah bencana alam seperti banjir, tanah longsor, dan abrasi pantai akibat ulah manusia seperti penebangan liar dan penambangan ilegal.",
+            poinKunci: [
+                "Daerah Pantai: Menanam tanaman bakau (mangrove) untuk mencegah abrasi, edukasi pemilahan sampah.",
+                "Lahan Miring/Pegunungan: Reboisasi (penghijauan kembali) dan membuat terasering (sengkedan) untuk mencegah longsor.",
+                "Bekas Tambang: Melakukan reklamasi lahan bekas penambangan dan mengalihfungsikannya menjadi ekowisata.",
+                "Pencegahan Banjir Perkotaan: Membuat sumur resapan/lubang biopori dan rutin membersihkan gorong-gorong."
+            ],
+            tipsTrik: "Sesuaikan solusi dengan lokasi bencana! Kalau di pantai jawabannya BAKAU, kalau di lereng gunung jawabannya TERASERING/REBOISASI, kalau di kota banjir jawabannya BIOPORI/SUMUR RESAPAN."
+        },
+        {
+            id: 5,
+            title: "Fungsi Bagian Tubuh Hewan & Tumbuhan",
+            icon: "fa-leaf",
+            color: "lime",
+            youtubeId: "SMS416WHYPc",
+            ringkasan: "Setiap bagian tubuh tumbuhan dan hewan memiliki fungsi khusus untuk menunjang kelangsungan hidupnya. Pada tumbuhan terdapat akar, batang, daun, bunga, dan buah; sedangkan hewan memiliki alat gerak, penutup tubuh, dan organ indra khusus.",
+            poinKunci: [
+                "Akar: Menyerap air dan unsur hara, memperkokoh berdirinya tumbuhan, tempat cadangan makanan (singkong, wortel).",
+                "Batang: Mengangkut air dari akar ke daun (xilem) dan hasil fotosintesis dari daun ke seluruh tubuh (floem).",
+                "Daun: Tempat terjadinya fotosintesis (dengan klorofil) dan pertukaran gas melalui stomata.",
+                "Ekor burung: Mengemudikan arah terbang; Sirip ikan: Menjaga keseimbangan dan arah gerak di air."
+            ],
+            tipsTrik: "Ingat perbedaan pembuluh angkut tumbuhan: XILEM mengangkut air & mineral dari akar ke daun, FLOEM mengedarkan hasil fotosintesis dari daun ke seluruh bagian tumbuhan."
+        },
+        {
+            id: 6,
+            title: "Daur Hidup Hewan",
+            icon: "fa-butterfly",
+            color: "purple",
+            youtubeId: "P7Q9qst71Fc",
+            ringkasan: "Daur hidup hewan adalah tahapan pertumbuhan dan perkembangan hewan sejak menetas/lahir hingga dewasa. Metamorfosis dibedakan menjadi metamorfosis sempurna (mengalami fase pupa/kepompong) dan metamorfosis tidak sempurna (tanpa fase pupa, fase muda disebut nimfa).",
+            poinKunci: [
+                "Metamorfosis Sempurna (Telur → Larva → Pupa → Imago): Kupu-kupu, ngengat, nyamuk, lalat, lebah, semut, kumbang, katak.",
+                "Metamorfosis Tidak Sempurna (Telur → Nimfa → Imago): Belalang, kecoa, jangkrik, capung, wereng, kutu daun.",
+                "Tanpa Metamorfosis (Ametamorfosis): Ayam, burung, kucing, ikan, ular, kadal, keong/siput."
+            ],
+            tipsTrik: "Kunci membedakan metamorfosis sempurna dan tidak sempurna adalah keberadaan fase PUPA (kepompong). Ingat: Lalat, Nyamuk, Kupu-kupu, Lebah, Semut, Kumbang mengalami PUPA!"
+        },
+        {
+            id: 7,
+            title: "Alat Gerak dan Fungsinya",
+            icon: "fa-walking",
+            color: "orange",
+            youtubeId: "bcLnAeYPynw",
+            ringkasan: "Sistem gerak manusia tersusun atas alat gerak pasif (tulang/rangka) dan alat gerak aktif (otot). Rangka manusia berfungsi menegakkan tubuh, memberi bentuk tubuh, melindungi organ vital, dan tempat melekatnya otot.",
+            poinKunci: [
+                "Rangka Kepala (Tengkorak): Melindungi otak, mata, dan organ indra di kepala.",
+                "Rangka Badan (Tulang rusuk & dada): Melindungi jantung dan paru-paru.",
+                "Rangka Anggota Gerak: Tulang lengan atas, hasta, pengumpil (tangan); tulang paha, kering, betis (kaki).",
+                "Kelainan tulang belakang: Lordosis (melengkung ke depan), Kifosis (membungkuk ke belakang), Skoliosis (melengkung ke samping huruf S)."
+            ],
+            tipsTrik: "Hafalkan kelainan tulang dengan singkatan: KIFOSIS = Kakek-kakek (bungkuk ke belakang), SKOLIOSIS = huruf S (ke samping), LORDOSIS = terlalu maju ke depan."
+        },
+        {
+            id: 8,
+            title: "Sendi",
+            icon: "fa-bone",
+            color: "indigo",
+            youtubeId: "UZzqoJF8K-k",
+            ringkasan: "Sendi adalah tempat bertemunya dua tulang atau lebih yang memungkinkan tulang-tulang tersebut dapat digerakkan sesuai arah geraknya.",
+            poinKunci: [
+                "Sendi Peluru (gerak ke segala arah): Hubungan tulang lengan atas dengan gelang bahu, serta tulang paha dengan gelang panggul.",
+                "Sendi Engsel (gerak satu arah): Siku, lutut, dan ruas-ruas jari tangan/kaki.",
+                "Sendi Putar (gerak memutar): Tulang atlas (leher) dengan tulang tengkorak, serta tulang hasta dengan pengumpil.",
+                "Sendi Pelana (gerak dua arah): Pangkal ibu jari tangan dengan tulang telapak tangan.",
+                "Sendi Geser (gerak menggeser): Tulang-tulang pergelangan tangan, pergelangan kaki, dan ruas tulang belakang."
+            ],
+            tipsTrik: "Bandingkan bagian tubuhmu langsung saat ujian! Bahu dan panggul bisa diputar ke segala arah (PELURU), siku & lutut cuma menekuk satu arah seperti pintu (ENGSEL), pangkal jempol dua arah (PELANA)."
+        },
+        {
+            id: 9,
+            title: "Otot",
+            icon: "fa-dumbbell",
+            color: "rose",
+            youtubeId: "GfuDWkt88bc",
+            ringkasan: "Otot adalah alat gerak aktif yang menggerakkan tulang melalui mekanisme kontraksi (memendek/menegang) dan relaksasi (memanjang/mengendur). Terdapat 3 jenis otot pada manusia: otot lurik, otot polos, dan otot jantung.",
+            poinKunci: [
+                "Otot Lurik (Rangka): Bentuk silindris panjang berlurik, banyak inti di tepi, bekerja secara SADAR, cepat lelah. Melekat pada rangka (lengan, kaki, punggung).",
+                "Otot Polos: Bentuk gelendong runcing di kedua ujung, 1 inti di tengah, bekerja TIDAK SADAR, tidak cepat lelah. Terdapat pada organ dalam (lambung, usus, kerongkongan, pembuluh darah).",
+                "Otot Jantung: Bentuk silindris bercabang, inti di tengah, bekerja TIDAK SADAR dan terus-menerus. Hanya terdapat di dinding jantung."
+            ],
+            tipsTrik: "Lihat kata kunci ciri sel: 'Gelendong + tidak sadar' = Otot Polos (usus/lambung); 'Bercabang + tidak sadar' = Otot Jantung; 'Silindris + sadar' = Otot Lurik (rangka)."
+        },
+        {
+            id: 10,
+            title: "Sistem Pernapasan Manusia",
+            icon: "fa-lungs",
+            color: "cyan",
+            youtubeId: "AKW3Zen8DD4",
+            ringkasan: "Sistem pernapasan manusia berfungsi mengambil oksigen (O2) dari udara dan mengeluarkan karbon dioksida (CO2) serta uap air. Urutan saluran pernapasan: Rongga Hidung → Faring → Laring → Trakea → Bronkus → Bronkiolus → Alveolus.",
+            poinKunci: [
+                "Rongga Hidung: Menyaring udara dengan rambut hidung, menghangatkan, dan melembapkan udara dengan selaput lendir.",
+                "Trakea (Batang Tenggorokan): Memiliki silia (rambut getar) untuk menyaring debu/benda asing yang lolos dari hidung.",
+                "Bronkus: Cabang tenggorokan yang menyalurkan udara menuju paru-paru kanan dan kiri.",
+                "Alveolus: Gelembung halus di paru-paru tempat pertukaran gas O2 dan CO2 secara difusi dengan kapiler darah."
+            ],
+            tipsTrik: "Pada pernapasan perut: saat diafragma BERKONTRAKSI (mendatar), rongga dada membesar, tekanan udara mengecil, sehingga udara MASUK (inspirasi)."
+        },
+        {
+            id: 11,
+            title: "Sistem Pencernaan Pada Manusia",
+            icon: "fa-apple-alt",
+            color: "green",
+            youtubeId: "8gvvB9POcVQ",
+            ringkasan: "Sistem pencernaan memecah makanan secara mekanik (gerak fisik) dan kimiawi (bantuan enzim) agar sari-sari makanan dapat diserap tubuh. Urutannya: Mulut → Kerongkongan → Lambung → Usus Halus → Usus Besar → Anus.",
+            poinKunci: [
+                "Mulut: Pencernaan mekanik oleh gigi & lidah, kimiawi oleh enzim Ptialin (amilase) mengubah amilum/karbohidrat menjadi zat gula.",
+                "Kerongkongan: Mendorong makanan ke lambung dengan gerakan meremas-remas (gerak peristaltik).",
+                "Lambung: Asam klorida (HCl) membunuh kuman & mengasamkan makanan; Enzim Pepsin mengubah protein menjadi pepton; Renin mengendapkan protein susu.",
+                "Usus Halus: Pencernaan kimiawi oleh enzim pankreas (Amilase, Tripsin, Lipase) & penyerapan sari makanan oleh jonjot usus (vili).",
+                "Usus Besar: Penyerapan kembali air dan garam mineral serta pembusukan sisa makanan oleh bakteri Escherichia coli."
+            ],
+            tipsTrik: "Hafalkan enzim pankreas di Usus Halus dengan kata 'ATL': Amilase (karbohidrat → gula), Tripsin (protein → asam amino), Lipase (lemak → asam lemak & gliserol)."
+        },
+        {
+            id: 12,
+            title: "Kesehatan Organ",
+            icon: "fa-heartbeat",
+            color: "pink",
+            youtubeId: "3HRDOa8jomA",
+            ringkasan: "Menjaga kesehatan organ pernapasan, pencernaan, dan peredaran darah sangat penting untuk mencegah penyakit kronis melalui pola makan bergizi, olahraga teratur, istirahat cukup, dan kebersihan lingkungan.",
+            poinKunci: [
+                "Sembelit (Konstipasi): Susah BAB karena kurang serat & air. Dicegah dengan makan buah/sayur, minum air putih cukup (±8 gelas/hari), dan tidak menunda BAB.",
+                "Maag / GERD: Nyeri ulu hati & rasa panas di lambung. Dicegah dengan makan teratur porsi kecil tapi sering, hindari makanan terlalu pedas, asam, kafein, dan soda.",
+                "Jantung Koroner / Hipertensi: Nyeri dada kiri menjalar ke lengan & leher. Dicegah dengan olahraga aerobik teratur, diet rendah garam & lemak jenuh, serta tidur cukup."
+            ],
+            tipsTrik: "Teliti membaca angka pada soal literasi! Kebutuhan air putih harian adalah sekitar 8 gelas (±2 liter), BUKAN 8 liter atau 18 gelas."
+        },
+        {
+            id: 13,
+            title: "Peredaran Darah pada Manusia",
+            icon: "fa-tint",
+            color: "red",
+            youtubeId: "_vMIvibgEcg",
+            ringkasan: "Peredaran darah manusia bersifat tertutup dan ganda (peredaran darah kecil dan besar). Jantung memiliki 4 ruang: Serambi Kanan (1), Bilik Kanan (2), Serambi Kiri (3), dan Bilik Kiri (4).",
+            poinKunci: [
+                "Bagian Kanan Jantung (Serambi & Bilik Kanan): Mengandung darah kotor kaya CO2.",
+                "Bagian Kiri Jantung (Serambi & Bilik Kiri): Mengandung darah bersih kaya O2.",
+                "Peredaran Darah Kecil: Bilik Kanan → Arteri Pulmonalis → Paru-paru → Vena Pulmonalis → Serambi Kiri.",
+                "Peredaran Darah Besar: Bilik Kiri → Aorta → Seluruh Tubuh → Vena Cava → Serambi Kanan."
+            ],
+            tipsTrik: "Ingat rumus 'Ki-Bersih, Ka-Kotor': Jantung bagian KIRI selalu membawa darah bersih (kaya O2), sedangkan bagian KANAN selalu membawa darah kotor (kaya CO2)."
+        },
+        {
+            id: 14,
+            title: "Panca Indera",
+            icon: "fa-eye",
+            color: "blue",
+            youtubeId: "PrH5Uwy6IDc",
+            ringkasan: "Manusia memiliki lima alat indra (panca indra) yang peka terhadap rangsangan luar: Mata (cahaya), Telinga (bunyi & keseimbangan), Hidung (bau), Lidah (rasa), dan Kulit (sentuhan, suhu, tekanan).",
+            poinKunci: [
+                "Mata: Kornea (meneruskan cahaya), Iris (memberi warna mata & mengatur besar kecil pupil), Pupil (lubang masuk cahaya), Lensa mata (memfokuskan cahaya ke retina), Retina (menangkap bayangan), Otot siliaris (mengatur kecembungan lensa).",
+                "Gangguan Mata: Miopi (rabun jauh, bayangan di depan retina → lensa cekung/negatif), Hipermetropi (rabun dekat → lensa cembung/positif), Presbiopi (mata tua → lensa rangkap).",
+                "Telinga: Daun telinga (menangkap gelombang bunyi), Gendang telinga (bergetar menerima bunyi), Tulang pendengaran (meneruskan getaran), Saluran Eustachius (menyeimbangkan tekanan udara), Koklea/rumah siput (mengubah getaran menjadi sinyal listrik)."
+            ],
+            tipsTrik: "Jika melihat HP lama lalu melihat jauh terasa buram sesaat, penyebabnya adalah OTOT SILIARIS yang kelelahan beradaptasi dari fokus dekat ke fokus jauh."
+        },
+        {
+            id: 15,
+            title: "Perkembangbiakan Hewan dan Tumbuhan",
+            icon: "fa-spa",
+            color: "emerald",
+            youtubeId: "SMN-d94RWtQ",
+            ringkasan: "Makhluk hidup berkembang biak secara generatif (kawin/peleburan sel kelamin) dan vegetatif (tak kawin) untuk melestarikan jenisnya.",
+            poinKunci: [
+                "Hewan: Ovipar (bertelur: ayam, penyu, katak), Vivipar (melahirkan: sapi, paus, kelelawar), Ovovivipar (bertelur-melahirkan: kadal, ular boa, ikan hiu, kuda laut).",
+                "Vegetatif Alami Tumbuhan: Tunas (pisang, bambu), Tunas adventif (cocor bebek, sukun), Umbi batang (kentang, ubi jalar), Umbi lapis (bawang merah), Akar tinggal/rizoma (jahe, kunyit, lengkuas), Geragih/stolon (stroberi, pegagan).",
+                "Vegetatif Buatan: Mencangkok (tanaman berkambium seperti mangga, jambu), Setek batang (singkong, mawar), Merunduk (alamanda, melati)."
+            ],
+            tipsTrik: "Jangan tertukar! Kentang adalah UMBI BATANG (punya mata tunas), Singkong adalah UMBI AKAR (tidak punya mata tunas), Bawang merah adalah UMBI LAPIS."
+        },
+        {
+            id: 16,
+            title: "Perkembangan dan Pertumbuhan Manusia",
+            icon: "fa-child",
+            color: "amber",
+            youtubeId: "QkO5IR8swNg",
+            ringkasan: "Pertumbuhan adalah bertambahnya ukuran fisik (tinggi, berat) yang bersifat kuantitatif dan tidak kembali ke semula. Perkembangan adalah pematangan fungsi organ dan emosional, termasuk masa pubertas pada remaja.",
+            poinKunci: [
+                "Ciri Primer Pubertas: Laki-laki mengalami mimpi basah (mulai diproduksinya sel sperma); Perempuan mengalami menstruasi/haid (mulai matangnya sel ovum).",
+                "Ciri Sekunder Laki-laki: Tumbuh jakun, suara membesar/berat, dada membidang, tumbuh rambut di area tertentu.",
+                "Ciri Sekunder Perempuan: Pinggul melebar, payudara membesar, suara lebih nyaring/lembut."
+            ],
+            tipsTrik: "Bedakan ciri PRIMER (perubahan organ reproduksi di dalam tubuh yang tidak langsung terlihat: mimpi basah/menstruasi) dengan ciri SEKUNDER (perubahan fisik luar tubuh)."
+        },
+        {
+            id: 17,
+            title: "Sifat-Sifat Bahan Dasar",
+            icon: "fa-cubes",
+            color: "slate",
+            youtubeId: "2WLDLdR69Vc",
+            ringkasan: "Pemilihan bahan untuk membuat benda disesuaikan dengan sifat bahan dasarnya seperti kelenturan, kekuatan, ketahanan air, penghantar panas, dan titik leleh.",
+            poinKunci: [
+                "Logam (Besi, Baja, Aluminium): Kuat, keras, penghantar panas & listrik yang baik (panci, kerangka jembatan).",
+                "Karet: Lentur, elastis, kedap air, isolator listrik (ban kendaraan, sol sepatu, sarung tangan listrik).",
+                "Plastik: Ringan, kedap air, mudah dibentuk, tidak berkarat, isolator panas (jas hujan, botol minum).",
+                "Tanah Liat: Plastis/mudah dibentuk saat basah, mengeras dan tahan panas setelah dibakar (gerabah Kasongan, genteng)."
+            ],
+            tipsTrik: "Selalu hubungkan sifat bahan dengan fungsi alat! Gagang panci memakai plastik/kayu karena bersifat ISOLATOR panas, sedangkan badan panci memakai aluminium karena KONDUKTOR panas."
+        },
+        {
+            id: 18,
+            title: "Benda dan Sifatnya",
+            icon: "fa-water",
+            color: "sky",
+            youtubeId: "LNKMtlCuOvU",
+            ringkasan: "Benda di sekitar kita dikelompokkan ke dalam tiga wujud utama: Padat, Cair, dan Gas. Masing-masing memiliki sifat bentuk, volume, dan susunan partikel yang berbeda.",
+            poinKunci: [
+                "Benda Padat: Bentuk dan volume TETAP, susunan partikel sangat rapat dan teratur (batu, kayu, besi).",
+                "Benda Cair: Bentuk berubah mengikuti wadahnya, volume TETAP, mengalir dari tempat tinggi ke rendah, menekan ke segala arah, permukaan datar (air, minyak, sirup).",
+                "Benda Gas: Bentuk dan volume BERUBAH memenuhi seluruh ruangan, partikel bergerak bebas dan berjauhan (udara, oksigen, uap air)."
+            ],
+            tipsTrik: "Kunci pembeda utama: Padat (Bentuk Tetap, Volume Tetap), Cair (Bentuk Berubah, Volume Tetap), Gas (Bentuk Berubah, Volume Berubah)."
+        },
+        {
+            id: 19,
+            title: "Perubahan Wujud Benda",
+            icon: "fa-icicles",
+            color: "cyan",
+            youtubeId: "b2zRk9xGapo",
+            ringkasan: "Perubahan wujud benda terjadi karena benda menyerap kalor (dipanaskan) atau melepaskan kalor (didinginkan). Perubahan ini bersifat sementara (fisika) karena dapat kembali ke wujud semula.",
+            poinKunci: [
+                "Menyerap Kalor (Panas): Mencair (Padat → Cair: es meleleh, malam batik dicelup air panas), Menguap (Cair → Gas: air mendidih, baju basah mengering), Menyublim (Padat → Gas: kapur barus mengecil).",
+                "Melepas Kalor (Dingin): Membeku (Cair → Padat: air jadi es, lilin cair mengeras), Mengembun (Gas → Cair: titik air di luar gelas es, embun pagi), Mengkristal/Deposisi (Gas → Padat: terbentuknya salju, bunga es di freezer)."
+            ],
+            tipsTrik: "Gunakan jembatan keledai: 'Ca-U-Sub' (Mencair, Menguap, Menyublim) = MEMERLUKAN KALOR. Sebaliknya, 'Be-Em-Kris' (Membeku, Mengembun, Mengkristal) = MELEPASKAN KALOR."
+        },
+        {
+            id: 20,
+            title: "Panas/Kalor dan Perpindahannya",
+            icon: "fa-fire",
+            color: "orange",
+            youtubeId: "DW3_nPSv1fs",
+            ringkasan: "Kalor adalah energi panas yang berpindah dari benda bersuhu tinggi ke benda bersuhu rendah melalui tiga cara: Konduksi, Konveksi, dan Radiasi.",
+            poinKunci: [
+                "Konduksi (Hantaran): Perpindahan panas melalui zat padat TANPA disertai perpindahan partikel zat perantaranya (ujung sendok logam panas saat mengaduk teh panas).",
+                "Konveksi (Aliran): Perpindahan panas melalui zat cair atau gas DISERTAI perpindahan partikel zatnya (air mendidih bergerak naik turun, terjadinya angin darat & angin laut).",
+                "Radiasi (Pancaran): Perpindahan panas TANPA memerlukan zat perantara/medium (panas matahari sampai ke bumi, hangatnya tubuh di dekat api unggun)."
+            ],
+            tipsTrik: "Cek mediumnya! Kalau terjadi pada logam/benda padat = KONDUKSI; pada air/udara mengalir = KONVEKSI; tanpa sentuhan/ruang hampa = RADIASI."
+        },
+        {
+            id: 21,
+            title: "Kemampuan Benda Menghantarkan Panas",
+            icon: "fa-mitten",
+            color: "red",
+            youtubeId: "AyTk5L6Usqw",
+            ringkasan: "Berdasarkan kemampuannya menghantarkan kalor, benda dibedakan menjadi Konduktor panas (penghantar panas yang baik) dan Isolator panas (penghambat panas).",
+            poinKunci: [
+                "Konduktor Panas: Besi, tembaga, aluminium, baja, seng. Digunakan untuk alas setrika, wajan, panci, solder.",
+                "Isolator Panas: Kayu, plastik, ebonit, kain, kaca, gabus, udara. Digunakan untuk pegangan setrika, gagang wajan, termos, dan selimut.",
+                "Termos memiliki dinding kaca berlapis perak (mencegah radiasi) dan ruang hampa udara (mencegah konduksi & konveksi)."
+            ],
+            tipsTrik: "Mengapa selimut terasa hangat? Bukan karena selimut menghasilkan panas, melainkan karena kain bersifat ISOLATOR yang menahan panas tubuh agar tidak keluar ke udara dingin."
+        },
+        {
+            id: 22,
+            title: "Pemuaian dan Penyusutan",
+            icon: "fa-thermometer-half",
+            color: "amber",
+            youtubeId: "aGCoygjCSGY",
+            ringkasan: "Pemuaian adalah bertambahnya ukuran (panjang, luas, volume) suatu benda akibat kenaikan suhu (dipanaskan). Penyusutan adalah berkurangnya ukuran benda akibat penurunan suhu (didinginkan).",
+            poinKunci: [
+                "Pemasangan rel kereta api diberi celah agar tidak melengkung saat memuai di siang hari yang terik.",
+                "Kabel listrik/telepon dipasang agak kendur agar tidak putus saat menyusut pada malam hari yang dingin.",
+                "Kaca jendela dipasang dengan bingkai agak longgar agar kaca tidak pecah saat memuai.",
+                "Gelas kaca tebal pecah saat dituangi air mendidih karena bagian dalam memuai lebih cepat daripada bagian luar."
+            ],
+            tipsTrik: "Ingat pasangan sebab-akibatnya: SIANG HARI = Panas = MEMUAI (bertambah panjang/besar); MALAM HARI = Dingin = MENYUSUT (memendek/mengecil)."
+        },
+        {
+            id: 23,
+            title: "Pengaruh Gaya terhadap Benda",
+            icon: "fa-futbol",
+            color: "emerald",
+            youtubeId: "-whzxEfRcmQ",
+            ringkasan: "Gaya adalah tarikan atau dorongan yang bekerja pada suatu benda. Gaya dapat memengaruhi keadaan diam, gerak, arah, kecepatan, maupun bentuk suatu benda.",
+            poinKunci: [
+                "Mengubah benda diam menjadi bergerak: Menendang bola diam, menyentil koin karambol, menarik koper.",
+                "Mengubah benda bergerak menjadi diam: Kiper menangkap bola, mengerem sepeda.",
+                "Mengubah arah gerak benda: Memukul bola kasti yang dilempar, memantulkan bola basket (dribel).",
+                "Mengubah bentuk benda: Meremas kaleng bekas, membuat gerabah dari tanah liat.",
+                "Jenis gaya: Gaya otot, gaya gesek (menutup tutup botol ulir, menyetrika), gaya pegas (ketapel, trampolin), gaya gravitasi, gaya magnet."
+            ],
+            tipsTrik: "Perhatikan kata kerja pada soal! 'Menangkap/mengerem' = bergerak menjadi diam; 'Memukul balik/memantul' = mengubah arah gerak; 'Menendang/melempar' = diam menjadi bergerak."
+        },
+        {
+            id: 24,
+            title: "Penggunaan Energi Alternatif",
+            icon: "fa-solar-panel",
+            color: "teal",
+            youtubeId: "icW71M07P30",
+            ringkasan: "Energi alternatif adalah sumber energi terbarukan yang ramah lingkungan dan tidak akan habis sebagai pengganti bahan bakar fosil (minyak bumi & batu bara).",
+            poinKunci: [
+                "PLTA / Mikrohidro (PLTMH): Memanfaatkan aliran sungai deras di lembah/pegunungan untuk memutar turbin generator.",
+                "PLTS (Sel Surya/Fotovoltaik): Mengubah energi cahaya matahari langsung menjadi listrik arus searah (DC).",
+                "PLTB (Bayu/Angin): Memanfaatkan hembusan angin kencang di pesisir pantai/dataran tinggi untuk memutar kincir.",
+                "Biogas & Biodiesel: Biogas dari fermentasi kotoran ternak (gas metana); Biodiesel dari minyak jarak/kelapa sawit."
+            ],
+            tipsTrik: "Analisis kondisi geografis desa pada soal! Jika desa berada di lembah dengan sungai deras dan sinar matahari terhalang bukit, jawaban paling tepat adalah MIKROHIDRO (air), BUKAN sel surya!"
+        },
+        {
+            id: 25,
+            title: "Perubahan Energi",
+            icon: "fa-bolt",
+            color: "yellow",
+            youtubeId: "nuH1lNBXLRw",
+            ringkasan: "Energi tidak dapat diciptakan atau dimusnahkan, melainkan hanya dapat diubah dari satu bentuk energi ke bentuk energi lainnya.",
+            poinKunci: [
+                "Listrik → Panas: Solder listrik, setrika, penanak nasi (rice cooker), dispenser pemanas, pemanggang roti.",
+                "Listrik → Gerak: Kipas angin, blender, mesin cuci, bor listrik.",
+                "Listrik → Cahaya & Bunyi: Televisi, laptop/komputer, telepon genggam.",
+                "Kimia → Listrik → Cahaya: Senter menggunakan baterai.",
+                "Gerak → Listrik: Dinamo sepeda, generator turbin pembangkit listrik."
+            ],
+            tipsTrik: "Pada soal beberapa alat sekaligus (misal: Laptop, Proyektor, Speaker): Proyektor mengubah listrik → cahaya; Speaker mengubah listrik → bunyi; Laptop mengubah listrik → cahaya dan bunyi."
+        },
+        {
+            id: 26,
+            title: "Sifat Magnet",
+            icon: "fa-magnet",
+            color: "rose",
+            youtubeId: "mgKTvx7jmQ4",
+            ringkasan: "Magnet adalah benda yang mampu menarik benda-benda tertentu yang terbuat dari logam feromagnetik (besi, baja, nikel, kobalt).",
+            poinKunci: [
+                "Memiliki dua kutub: Kutub Utara (U/N) dan Kutub Selatan (S). Gaya tarik terbesar berada di ujung kedua kutubnya.",
+                "Kutub senama (U-U atau S-S) jika didekatkan akan TOLAK-MENOLAK; Kutub tidak senama (U-S) akan TARIK-MENARIK.",
+                "Gaya magnet dapat menembus penghalang tipis nonmagnetik (kertas, kaca, plastik tipis).",
+                "Cara membuat magnet: Menggosok searah, Induksi (didekatkan magnet), dan Elektromagnet (dialiri arus listrik DC)."
+            ],
+            tipsTrik: "Sifat magnet dapat HILANG jika magnet dibakar/dipanaskan suhu tinggi, dipukul-pukul dengan benda keras, atau dialiri arus listrik bolak-balik (AC)."
+        },
+        {
+            id: 27,
+            title: "Rangkaian Listrik",
+            icon: "fa-plug",
+            color: "indigo",
+            youtubeId: "pNZRNH9lyOk",
+            ringkasan: "Rangkaian listrik tersusun atas sumber tegangan (baterai), penghantar (kabel), sakelar (pemutus/penyambung arus), dan beban (lampu). Dibagi menjadi rangkaian Seri, Paralel, dan Campuran.",
+            poinKunci: [
+                "Rangkaian Seri: Disusun berderet tanpa cabang. Nyala lampu lebih redup, hemat kabel, jika satu lampu putus maka semua lampu ikut padam.",
+                "Rangkaian Paralel: Disusun bercabang. Nyala lampu sama terang, boros kabel, jika satu lampu putus maka lampu di cabang lain tetap menyala (dipakai di instalasi rumah).",
+                "Sakelar tertutup (ON) = rangkaian tertutup sehingga arus mengalir (lampu menyala); Sakelar terbuka (OFF) = arus terputus (lampu padam)."
+            ],
+            tipsTrik: "Untuk menebak lampu mana yang tetap menyala jika satu sakelar dibuka, telusuri jalur kabel dari kutub positif (+) baterai menuju lampu lalu kembali ke kutub negatif (-) tanpa melewati sakelar yang terbuka!"
+        },
+        {
+            id: 28,
+            title: "Sifat Cahaya",
+            icon: "fa-sun",
+            color: "amber",
+            youtubeId: "sIEIxvbqxHM",
+            ringkasan: "Cahaya merupakan gelombang elektromagnetik yang memiliki 5 sifat utama dalam kehidupan sehari-hari.",
+            poinKunci: [
+                "Merambat lurus: Cahaya senter di malam hari, sinar matahari masuk lewat celah genteng.",
+                "Menembus benda bening: Cahaya melewati kaca jendela, toples bening, dan air jernih.",
+                "Dapat dipantulkan (Refleksi): Bayangan di cermin datar, kaca spion motor (cermin cembung), pemantulan pada periskop.",
+                "Dapat dibiaskan (Refraksi): Pensil terlihat patah di dalam gelas berisi air, dasar kolam tampak lebih dangkal.",
+                "Dapat diuraikan (Dispersi): Terjadinya pelangi setelah hujan, warna pelangi pada gelembung sabun, cahaya putih melewati prisma kaca."
+            ],
+            tipsTrik: "Munculnya warna-warni (pelangi, gelembung sabun, CD, prisma) selalu menunjukkan sifat PENGURAIAN CAHAYA (dispersi). Sedangkan sedotan/pensil bengkok di air adalah PEMBIASAN."
+        },
+        {
+            id: 29,
+            title: "Percobaan Bunyi",
+            icon: "fa-volume-up",
+            color: "purple",
+            youtubeId: "zTehAP1I_uQ",
+            ringkasan: "Bunyi dihasilkan oleh benda yang bergetar dan merambat memerlukan medium (padat, cair, gas). Bunyi tidak dapat merambat di ruang hampa udara.",
+            poinKunci: [
+                "Kecepatan rambat bunyi paling cepat pada zat PADAT, lalu zat CAIR, dan paling lambat pada GAS.",
+                "Tinggi rendahnya nada ditentukan oleh frekuensi getaran: Semakin PENDEK/KECIL bilah xilofon, dawai gitar, atau ukuran gong, semakin cepat getarannya sehingga nada semakin TINGGI.",
+                "Pada percobaan botol berisi air: Jika DIPUKUL, botol dengan air paling sedikit menghasilkan nada paling tinggi; jika DITIUP, botol dengan air paling banyak (kolom udara pendek) menghasilkan nada paling tinggi."
+            ],
+            tipsTrik: "Ingat hukum ukuran benda bergetar: Ukuran BESAR/PANJANG = getaran lambat = nada RENDAH. Ukuran KECIL/PENDEK = getaran cepat = nada TINGGI!"
+        },
+        {
+            id: 30,
+            title: "Siklus Air",
+            icon: "fa-cloud-rain",
+            color: "blue",
+            youtubeId: "vZaxn6w0cQk",
+            ringkasan: "Siklus air (daur hidrologi) adalah perputaran air secara terus-menerus dari bumi ke atmosfer dan kembali lagi ke bumi sehingga ketersediaan air terjaga.",
+            poinKunci: [
+                "Evaporasi: Penguapan air laut, sungai, dan danau akibat panas matahari.",
+                "Transpirasi: Penguapan air dari tumbuhan melalui stomata daun.",
+                "Kondensasi: Pengembunan uap air di atmosfer dingin membentuk titik-titik air awan.",
+                "Presipitasi: Jatuhnya titik-titik air dari awan ke bumi sebagai hujan, salju, atau hujan es.",
+                "Infiltrasi: Peresapan air hujan ke dalam pori-pori tanah menjadi cadangan air tanah."
+            ],
+            tipsTrik: "Betonisasi dan penebangan hutan menghambat tahap INFILTRASI (peresapan air), sehingga air melimpah di permukaan (run-off) dan menyebabkan banjir di musim hujan serta kekeringan di musim kemarau."
+        },
+        {
+            id: 31,
+            title: "Planet dalam Tata Surya",
+            icon: "fa-globe",
+            color: "indigo",
+            youtubeId: "wAr5DARC6rc",
+            ringkasan: "Tata surya berpusat pada Matahari dan dikelilingi oleh 8 planet: Merkurius, Venus, Bumi, Mars (Planet Dalam/Terestrial) serta Jupiter, Saturnus, Uranus, Neptunus (Planet Luar/Jovian) yang dipisahkan oleh Sabuk Asteroid.",
+            poinKunci: [
+                "Merkurius: Planet terkecil, terdekat dengan matahari, kala revolusi tercepat (88 hari), tidak punya satelit.",
+                "Venus: Planet terpanas (efek rumah kaca CO2 tebal), bintang kejora/fajar, rotasi retrograde (timur ke barat).",
+                "Bumi: Satu-satunya planet berpenghuni dengan air cair dan atmosfer kaya oksigen.",
+                "Mars: Planet merah (oksida besi), memiliki satelit Phobos dan Deimos.",
+                "Jupiter: Planet terbesar di tata surya, kala rotasi tercepat (±10 jam), memiliki Bintik Merah Raksasa.",
+                "Saturnus: Planet bercincin paling megah dari es dan debu, memiliki satelit terbesar bernama Titan.",
+                "Uranus: Planet terdingin, sumbu rotasi miring 98° (menggelinding), arah rotasi timur ke barat.",
+                "Neptunus: Planet terjauh dari matahari, kala revolusi terlama (165 tahun), sering disebut kembaran Uranus."
+            ],
+            tipsTrik: "Ingat letak Sabuk Asteroid berada di antara MARS dan JUPITER! Planet di dalam sabuk asteroid tersusun dari batuan (terestrial), sedangkan di luar sabuk asteroid tersusun dari gas raksasa (jovian)."
+        },
+        {
+            id: 32,
+            title: "Gerhana Matahari dan Bulan",
+            icon: "fa-adjust",
+            color: "slate",
+            youtubeId: "9awMyKdSnko",
+            ringkasan: "Gerhana terjadi ketika Matahari, Bumi, dan Bulan berada pada satu garis lurus sehingga cahaya matahari terhalang oleh Bulan atau Bumi.",
+            poinKunci: [
+                "Gerhana Matahari (Matahari – Bulan – Bumi): Terjadi pada siang hari saat fase bulan baru. Daerah umbra bulan mengalami Gerhana Matahari Total; daerah penumbra mengalami Gerhana Matahari Sebagian; jika bulan di titik terjauh (apogee) terjadi Gerhana Matahari Cincin.",
+                "Gerhana Bulan (Matahari – Bumi – Bulan): Terjadi pada malam hari saat fase bulan purnama. Jika seluruh bulan masuk umbra bumi terjadi Gerhana Bulan Total; jika sebagian masuk umbra terjadi Gerhana Bulan Sebagian."
+            ],
+            tipsTrik: "Lihat objek yang berada di TENGAH! Jika BULAN di tengah (Ma-Bu-Bum) = Gerhana MATAHARI. Jika BUMI di tengah (Ma-Bum-Bu) = Gerhana BULAN."
+        },
+        {
+            id: 33,
+            title: "Gerakan Bumi dan Bulan",
+            icon: "fa-sync-alt",
+            color: "cyan",
+            youtubeId: "4VeDjYu87SQ",
+            ringkasan: "Bumi melakukan rotasi (berputar pada porosnya selama 23 jam 56 menit) dan revolusi (mengelilingi matahari selama 365¼ hari). Bulan melakukan rotasi, revolusi mengelilingi bumi, dan bersama bumi mengelilingi matahari.",
+            poinKunci: [
+                "Akibat Rotasi Bumi: Pergantian siang dan malam, gerak semu harian matahari (terbit timur tenggelam barat), perbedaan waktu antarwilayah, pembelokan arah angin & arus laut, bentuk bumi pepat di kutub.",
+                "Akibat Revolusi Bumi: Pergantian musim di belahan bumi utara & selatan, perbedaan lamanya waktu siang dan malam di kutub, gerak semu tahunan matahari, terlihatnya rasi bintang yang berbeda setiap bulan, dasar kalender Masehi.",
+                "Akibat Gerakan Bulan: Terjadinya fase-fase bulan, pasang surut air laut, dan dasar kalender Hijriah/Komariah."
+            ],
+            tipsTrik: "Hati-hati membedakan! 'Pergantian siang dan malam' = ROTASI BUMI. 'Perbedaan LAMANYA siang dan malam' = REVOLUSI BUMI!"
+        },
+        {
+            id: 34,
+            title: "Sumber Daya Alam",
+            icon: "fa-gem",
+            color: "emerald",
+            youtubeId: "lYznomaVWNc",
+            ringkasan: "Sumber Daya Alam (SDA) adalah segala kekayaan alam yang dimanfaatkan untuk memenuhi kebutuhan hidup manusia. SDA dibagi menjadi SDA dapat diperbarui (hayati & nonhayati) dan tidak dapat diperbarui (barang tambang).",
+            poinKunci: [
+                "Bahan Pangan & Minuman: Padi, jagung, kedelai, kunyit, jahe, kencur, temulawak, rosela, madu.",
+                "Bahan Sandang (Pakaian): Kapas (serat tumbuhan), ulat sutra (kepompong), bulu domba (wol), kulit hewan.",
+                "Bahan Bangunan & Kerajinan: Kayu jati, bambu, rotan, tanah liat (gerabah), pasir, batu kapur.",
+                "Bahan Tambang & Energi: Minyak bumi (bensin, solar, avtur, aspal), batu bara, gas alam, emas, nikel, timah."
+            ],
+            tipsTrik: "Perhatikan pengelompokan manfaat SDA! Rosela, kunyit, dan temulawak adalah bahan MINUMAN/OBAT herbal, bukan bahan sandang. Bahan sandang adalah kapas, wol, sutra, dan kulit."
+        }
+    ];

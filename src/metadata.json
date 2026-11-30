@@ -1,0 +1,8 @@
+{
+  "name": "Remix Rumah Belajar Sains Kelas 6 - TKAD",
+  "description": "Aplikasi belajar interaktif literasi sains kelas 6 SD persiapan TKAD dengan portal login peserta didik dan dasbor admin guru.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
