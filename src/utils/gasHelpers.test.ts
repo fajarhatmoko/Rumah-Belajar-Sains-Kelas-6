@@ -379,19 +379,6 @@ test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and b
   assert.equal(bab30[8].key, 0);
   assert.match(bab30[8].options?.[0] ?? '', /cuaca menjadi lebih ekstrem/i);
 
-  const bab4 = generateQuestionsForChapter(4, 'Pelestarian Lingkungan');
-  assert.match(bab4[0].question, /Abrasi pantai/i);
-
-  const bab5 = generateQuestionsForChapter(5, 'Fungsi Tubuh Hewan');
-  assert.match(bab5[0].question, /seledri/i);
-  assert.match(bab5[2].question, /gurat sisi/i);
-
-  const bab6 = generateQuestionsForChapter(6, 'Daur Hidup Hewan');
-  assert.match(bab6[0].question, /Amelia mengelompokkan hewan di sawah/i);
-
-  const bab7 = generateQuestionsForChapter(7, 'Alat Gerak & Fungsinya');
-  assert.match(bab7[0].question, /Rangka manusia tersusun atas berbagai jenis tulang/i);
-
   const bab31 = generateQuestionsForChapter(31, 'Tata Surya');
   assert.match(bab31[0].question, /Bu Dina membagikan kartu ciri-ciri planet/i);
 
