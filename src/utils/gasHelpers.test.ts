@@ -12,6 +12,8 @@ import {
   validateGasUrl,
 } from './gasHelpers';
 import {
+  buildInitialQuestionBank,
+  generateQuestionsForChapter,
   getChapterDetail,
   getTopicInfo,
   masterChapters,
@@ -298,3 +300,55 @@ test('all 34 chapters have unique valid YouTube IDs matching the updated dataset
 
   assert.equal(seenIds.size, 34);
 });
+
+test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and buildInitialQuestionBank returns 370 questions', () => {
+  const fullBank = buildInitialQuestionBank();
+  assert.equal(fullBank.length, 370);
+
+  const evalQuestions = fullBank.filter((q) => q.chapterId === 'eval');
+  const chapterQuestions = fullBank.filter((q) => q.chapterId !== 'eval');
+  assert.equal(evalQuestions.length, 30);
+  assert.equal(chapterQuestions.length, 340);
+
+  const uniquePrompts = new Set<string>();
+  const uniqueIds = new Set<string>();
+
+  for (const ch of masterChapters) {
+    const qs = generateQuestionsForChapter(ch.id, ch.title);
+    assert.equal(qs.length, 10, `Chapter ${ch.id} (${ch.title}) should have 10 questions`);
+
+    qs.forEach((q, idx) => {
+      assert.equal(q.chapterId, ch.id);
+      assert.equal(q.id, `q_${ch.id}_${idx + 1}`);
+      assert.equal(q.type, 'pg');
+      assert.ok(q.indicator.trim().length > 0, `Empty indicator on ${q.id}`);
+      assert.match(q.cognitive, /^C[456]\s/, `Expected HOTS cognitive tag on ${q.id}: ${q.cognitive}`);
+      assert.ok(!q.question.startsWith(`[${ch.title}]`), `Fallback bracket prefix found on ${q.id}`);
+      assert.ok(q.question.length > 20, `Prompt too short on ${q.id}`);
+      assert.ok(Array.isArray(q.options) && q.options.length === 4, `Expected 4 options on ${q.id}`);
+      assert.ok(typeof q.key === 'number' && q.key >= 0 && q.key < 4, `Invalid key on ${q.id}`);
+      assert.ok(q.explanation.length > 15, `Explanation too short on ${q.id}`);
+
+      uniquePrompts.add(q.question.trim());
+      uniqueIds.add(q.id);
+    });
+  }
+
+  assert.equal(uniqueIds.size, 340);
+  assert.equal(uniquePrompts.size, 340);
+
+  // Spot-check key chapters from dataset and Bab 3
+  const bab1 = generateQuestionsForChapter(1, 'Rantai Makanan');
+  assert.match(bab1[0].question, /fitoplankton, zooplankton/i);
+
+  const bab3 = generateQuestionsForChapter(3, 'Adaptasi Makhluk Hidup');
+  assert.match(bab3[0].question, /Kaktus dan tanaman mawar/i);
+
+  const bab31 = generateQuestionsForChapter(31, 'Tata Surya');
+  assert.match(bab31[0].question, /Bu Dina membagikan kartu ciri-ciri planet/i);
+
+  const bab34 = generateQuestionsForChapter(34, 'Sumber Daya Alam');
+  assert.match(bab34[0].question, /rosela/i);
+  assert.match(bab34[9].question, /generasi mendatang/i);
+});
+
