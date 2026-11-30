@@ -1,4 +1,5 @@
 import type { BadgeDefinition, Chapter, ChapterDetail, QuizQuestion, TopicInfo } from '../types';
+import { chapterQuestionsBank } from './chapterQuestions';
 
 export const masterChapters: Chapter[] = [
   { id: 1, title: 'Rantai Makanan', page: '3 - 5', est: '15 Menit' },
@@ -1159,170 +1160,6 @@ export const officialSlemanEvaluasiQuestions: QuizQuestion[] = [
   },
 ];
 
-const pgChapterFallbackSamples: QuizQuestion[] = officialSlemanEvaluasiQuestions.filter(
-  (q) => q.type === 'pg' && !q.imageUrl
-);
-
-const chapterSpecificQuestions: Record<number, QuizQuestion[]> = {
-  1: [
-    {
-      id: 'q_1_1',
-      chapterId: 1,
-      type: 'pg',
-      indicator: 'Peran Produsen',
-      cognitive: 'C2 (Memahami)',
-      question:
-        'Dalam sebuah rantai makanan di ekosistem sawah: Padi -> Tikus -> Ular -> Elang. Makhluk hidup yang berperan sebagai produsen adalah ....',
-      options: ['Tikus', 'Padi', 'Ular', 'Elang'],
-      key: 1,
-      explanation:
-        'Padi adalah tumbuhan hijau yang mampu menghasilkan makanan sendiri melalui proses fotosintesis sehingga berperan sebagai produsen.',
-    },
-    {
-      id: 'q_1_2',
-      chapterId: 1,
-      type: 'pg',
-      indicator: 'Keseimbangan Ekosistem',
-      cognitive: 'C4 (Menganalisis)',
-      question:
-        'Jika populasi ular di sawah berkurang drastis akibat perburuan liar, dampak langsung yang akan terjadi adalah ....',
-      options: [
-        'Populasi tikus meningkat pesat dan merusak padi',
-        'Populasi elang bertambah sangat banyak',
-        'Populasi padi tumbuh semakin subur',
-        'Tikus berubah menjadi pengurai',
-      ],
-      key: 0,
-      explanation:
-        'Ular adalah pemangsa tikus. Jika ular berkurang, populasi tikus meningkat tajam dan merugikan tanaman padi.',
-    },
-    {
-      id: 'q_1_3',
-      chapterId: 1,
-      type: 'mcma',
-      indicator: 'Pengelompokan Konsumen & Pengurai',
-      cognitive: 'C3 (Menerapkan)',
-      question:
-        'Pilihlah DUA pernyataan yang benar mengenai organisme pengurai (dekomposer) dalam rantai makanan!',
-      options: [
-        'Contoh pengurai adalah jamur dan bakteri tanah',
-        'Pengurai membuat makanan sendiri dengan bantuan cahaya matahari',
-        'Pengurai menguraikan sisa makhluk hidup yang mati menjadi zat hara',
-        'Pengurai selalu memangsa konsumen tingkat pertama yang masih hidup',
-      ],
-      keys: [0, 2],
-      explanation:
-        'Jamur dan bakteri berperan sebagai pengurai yang mengubah sisa makhluk hidup mati menjadi nutrisi tanah.',
-    },
-    {
-      id: 'q_1_4',
-      chapterId: 1,
-      type: 'kategori',
-      indicator: 'Analisis Peran Ekosistem Sawah',
-      cognitive: 'C4 (Menganalisis)',
-      question:
-        'Berdasarkan rantai makanan Rumput -> Belalang -> Katak -> Ular, tentukan apakah pernyataan berikut Benar atau Salah:',
-      categories: ['Benar', 'Salah'],
-      statements: [
-        { text: 'Belalang berperan sebagai konsumen tingkat I', answer: 0 },
-        { text: 'Katak berperan sebagai produsen di sawah', answer: 1 },
-        { text: 'Ular menempati tingkat konsumen lebih tinggi daripada katak', answer: 0 },
-      ],
-      explanation:
-        'Rumput adalah produsen, belalang konsumen I, katak konsumen II, dan ular konsumen III.',
-    },
-    {
-      id: 'q_1_5',
-      chapterId: 1,
-      type: 'pg',
-      indicator: 'Rantai Makanan Laut',
-      cognitive: 'C4 (Menganalisis)',
-      question:
-        'Di ekosistem laut, peran produsen yang menjadi sumber makanan bagi udang kecil dan ikan herbivora dijalankan oleh ....',
-      options: ['Fitoplankton', 'Hiu', 'Paus pembunuh', 'Cumi-cumi'],
-      key: 0,
-      explanation:
-        'Fitoplankton adalah organisme mikroskopis berklorofil di perairan yang melakukan fotosintesis sebagai produsen utama di laut.',
-    },
-  ],
-  2: [
-    {
-      id: 'q_2_1',
-      chapterId: 2,
-      type: 'pg',
-      indicator: 'Simbiosis Mutualisme',
-      cognitive: 'C2 (Memahami)',
-      question: 'Hubungan antara burung jalak yang memakan kutu di punggung kerbau termasuk simbiosis ....',
-      options: ['Parasitisme', 'Komensalisme', 'Mutualisme', 'Kompetisi'],
-      key: 2,
-      explanation:
-        'Keduanya saling menguntungkan: burung jalak mendapat makanan dan kerbau terbebas dari rasa gatal akibat kutu.',
-    },
-    {
-      id: 'q_2_2',
-      chapterId: 2,
-      type: 'pg',
-      indicator: 'Simbiosis Komensalisme',
-      cognitive: 'C3 (Menerapkan)',
-      question:
-        'Tanaman anggrek menempel pada batang pohon mangga yang tinggi untuk mendapatkan cahaya matahari tanpa merugikan pohon mangga. Hubungan ini disebut ....',
-      options: ['Mutualisme', 'Komensalisme', 'Parasitisme', 'Predasi'],
-      key: 1,
-      explanation:
-        'Simbiosis komensalisme terjadi ketika satu pihak untung (anggrek mendapat tempat dan cahaya) sementara pihak lain tidak dirugikan.',
-    },
-    {
-      id: 'q_2_3',
-      chapterId: 2,
-      type: 'pg',
-      indicator: 'Simbiosis Parasitisme',
-      cognitive: 'C4 (Menganalisis)',
-      question: 'Tali putri yang melilit tanaman pagar lama-kelamaan membuat tanaman pagar menguning dan mati karena ....',
-      options: [
-        'Tali putri menyerap air dan sari makanan dari inangnya',
-        'Tali putri memberi pupuk terlalu banyak',
-        'Akar tanaman pagar tumbuh semakin kuat',
-        'Tali putri menghasilkan buah yang lebat',
-      ],
-      key: 0,
-      explanation: 'Tali putri bersifat parasit yang mengambil nutrisi langsung dari tanaman inang sehingga inangnya merugi.',
-    },
-    {
-      id: 'q_2_4',
-      chapterId: 2,
-      type: 'mcma',
-      indicator: 'Contoh Simbiosis Mutualisme',
-      cognitive: 'C3 (Menerapkan)',
-      question: 'Pilihlah DUA pasangan makhluk hidup yang menunjukkan simbiosis mutualisme!',
-      options: [
-        'Lebah dan bunga sepatu',
-        'Benalu dan pohon mangga',
-        'Ikan badut dan anemon laut',
-        'Kutu rambut dan kulit kepala manusia',
-      ],
-      keys: [0, 2],
-      explanation:
-        'Lebah dan bunga serta ikan badut dan anemon laut sama-sama saling menguntungkan, sedangkan benalu dan kutu bersifat parasit.',
-    },
-    {
-      id: 'q_2_5',
-      chapterId: 2,
-      type: 'kategori',
-      indicator: 'Klasifikasi Hubungan Simbiosis',
-      cognitive: 'C4 (Menganalisis)',
-      question: 'Tentukan apakah pernyataan mengenai jenis simbiosis berikut Sesuai atau Tidak Sesuai:',
-      categories: ['Sesuai', 'Tidak Sesuai'],
-      statements: [
-        { text: 'Ikan remora dan hiu termasuk simbiosis komensalisme', answer: 0 },
-        { text: 'Benalu memberikan nutrisi tambahan bagi pohon mangga', answer: 1 },
-        { text: 'Kupu-kupu membantu penyerbukan bunga saat mengisap nektar', answer: 0 },
-      ],
-      explanation:
-        'Ikan remora untung tanpa merugikan hiu (komensalisme), kupu-kupu dan bunga saling untung, sedangkan benalu merugikan inangnya.',
-    },
-  ],
-};
-
 export function generateQuestionsForChapter(
   chapterId: number | 'eval',
   title: string,
@@ -1337,33 +1174,23 @@ export function generateQuestionsForChapter(
     return [...officialSlemanEvaluasiQuestions];
   }
 
-  const dedicated = chapterSpecificQuestions[chapterId];
+  const dedicated = chapterQuestionsBank[chapterId];
   if (dedicated && dedicated.length > 0) {
-    return [...dedicated];
+    return dedicated.map((q) => ({
+      ...q,
+      options: q.options ? [...q.options] : undefined,
+      keys: q.keys ? [...q.keys] : undefined,
+      statements: q.statements ? q.statements.map((s) => ({ ...s })) : undefined,
+    }));
   }
 
-  const fallbackPool =
-    pgChapterFallbackSamples.length > 0
-      ? pgChapterFallbackSamples
-      : chapterSpecificQuestions[1].filter((q) => q.type === 'pg');
-
-  const baseQuestions: QuizQuestion[] = [];
-  for (let i = 1; i <= 5; i++) {
-    const sample = fallbackPool[(chapterId * 3 + i) % fallbackPool.length];
-    baseQuestions.push({
-      id: `q_${chapterId}_${i}`,
-      chapterId,
-      type: 'pg',
-      indicator: `${title} · ${sample.indicator}`,
-      cognitive: sample.cognitive,
-      question: `[${title}] ${sample.question}`,
-      options: [...(sample.options ?? [])],
-      key: sample.key ?? 0,
-      explanation: sample.explanation,
-    });
-  }
-
-  return baseQuestions;
+  return (chapterQuestionsBank[1] ?? []).map((sample, idx) => ({
+    ...sample,
+    id: `q_${chapterId}_${idx + 1}`,
+    chapterId,
+    indicator: `${title} · ${sample.indicator}`,
+    options: sample.options ? [...sample.options] : undefined,
+  }));
 }
 
 export function buildInitialQuestionBank(): QuizQuestion[] {

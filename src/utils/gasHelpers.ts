@@ -393,6 +393,7 @@ export function mergeQuestionBank(
   sheetQuestions.forEach((q) => {
     if (deletedSet.has(q.id)) return;
     if (defaultIds.has(q.id)) {
+      if (/^\[[^\]]+\]\s/.test(q.question.trim())) return;
       sheetById.set(q.id, q);
     } else {
       newCustomQuestions.push(q);

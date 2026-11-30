@@ -31,7 +31,7 @@ export const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec';
 
 const GAS_URL_OVERRIDE_KEY = 'rbs_gas_url_override';
-const GAS_CACHE_KEY = 'rbs_gas_cache_v3';
+const GAS_CACHE_KEY = 'rbs_gas_cache_v4';
 
 export interface QuestionPayload {
   id?: string;

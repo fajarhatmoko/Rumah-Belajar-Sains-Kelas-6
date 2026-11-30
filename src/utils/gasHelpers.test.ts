@@ -337,12 +337,47 @@ test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and b
   assert.equal(uniqueIds.size, 340);
   assert.equal(uniquePrompts.size, 340);
 
-  // Spot-check key chapters from dataset and Bab 3
+  // Spot-check key chapters from dataset and Bab 3-7
   const bab1 = generateQuestionsForChapter(1, 'Rantai Makanan');
   assert.match(bab1[0].question, /fitoplankton, zooplankton/i);
 
   const bab3 = generateQuestionsForChapter(3, 'Adaptasi Makhluk Hidup');
   assert.match(bab3[0].question, /Kaktus dan tanaman mawar/i);
+  assert.match(bab3[1].question, /teratai/i);
+  assert.match(bab3[2].question, /kantong semar/i);
+  assert.match(bab3[9].question, /Walang sangit|bunga bangkai/i);
+
+  const bab4 = generateQuestionsForChapter(4, 'Pelestarian Lingkungan');
+  assert.match(bab4[0].question, /Abrasi pantai/i);
+
+  const bab5 = generateQuestionsForChapter(5, 'Fungsi Tubuh Hewan');
+  assert.match(bab5[0].question, /seledri/i);
+  assert.match(bab5[2].question, /gurat sisi/i);
+  assert.match(bab5[5].question, /Mahkota bunga/i);
+
+  const bab6 = generateQuestionsForChapter(6, 'Daur Hidup Hewan');
+  assert.match(bab6[0].question, /Amelia mengelompokkan hewan di sawah/i);
+  assert.match(bab6[4].question, /nimfa.*larva/i);
+
+  const bab7 = generateQuestionsForChapter(7, 'Alat Gerak & Fungsinya');
+  assert.match(bab7[0].question, /Rangka manusia tersusun atas berbagai jenis tulang/i);
+  assert.match(bab7[2].question, /ibu jari/i);
+
+  const bab8 = generateQuestionsForChapter(8, 'Sistem Sendi');
+  assert.match(bab8[0].question, /sendi/i);
+  assert.match(bab8[4].question, /sinartrosis|tengkorak/i);
+
+  const bab9 = generateQuestionsForChapter(9, 'Sistem Otot');
+  assert.match(bab9[0].question, /jaringan otot/i);
+  assert.match(bab9[2].question, /bisep|barbel/i);
+
+  const bab10 = generateQuestionsForChapter(10, 'Sistem Pernapasan');
+  assert.match(bab10[0].question, /paru-paru|oksigen/i);
+  assert.match(bab10[5].question, /udara pernapasan/i);
+
+  const bab30 = generateQuestionsForChapter(30, 'Siklus Air');
+  assert.equal(bab30[8].key, 0);
+  assert.match(bab30[8].options?.[0] ?? '', /cuaca menjadi lebih ekstrem/i);
 
   const bab31 = generateQuestionsForChapter(31, 'Tata Surya');
   assert.match(bab31[0].question, /Bu Dina membagikan kartu ciri-ciri planet/i);
@@ -350,5 +385,13 @@ test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and b
   const bab34 = generateQuestionsForChapter(34, 'Sumber Daya Alam');
   assert.match(bab34[0].question, /rosela/i);
   assert.match(bab34[9].question, /generasi mendatang/i);
+
+  // Verify legacy [Chapter] fallback rows in sheet do not override real HOTS defaults
+  const mergedWithLegacy = mergeQuestionBank(
+    [bab3[0]],
+    [{ ...bab3[0], question: '[Adaptasi Makhluk Hidup] Soal lama', isCustom: true }],
+    []
+  );
+  assert.equal(mergedWithLegacy[0].question, bab3[0].question);
 });
 
