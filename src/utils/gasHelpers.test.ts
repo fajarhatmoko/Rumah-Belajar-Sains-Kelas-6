@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   mergeQuestionBank,
+  normalizeChapterTarget,
   normalizeGasAdmin,
   normalizeGasQuestion,
+  normalizeGasQuizResult,
   normalizeGasSettings,
   normalizeGasStudent,
   parseStudentImportText,
@@ -20,6 +24,7 @@ import {
   officialSlemanEvaluasiQuestions,
   topicsInfo,
 } from '../data/curriculum';
+import { EXAM_PACKAGES } from '../data/examPackages';
 import type { QuizQuestion } from '../types';
 
 test('validateGasUrl accepts valid HTTPS Apps Script URLs and rejects unsafe schemes', () => {
@@ -125,6 +130,34 @@ test('normalizeGasQuestion parses PG, MCMA, and Kategori from sheet rows', () =>
   assert.equal(kategori.chapterId, 'eval');
   assert.deepEqual(kategori.categories, ['Sesuai', 'Tidak Sesuai']);
   assert.equal(kategori.statements?.length, 2);
+
+  assert.equal(normalizeChapterTarget('eval_p1'), 'eval_p1');
+  assert.equal(normalizeChapterTarget('EVAL_PROV'), 'eval_prov');
+  assert.equal(normalizeChapterTarget('34'), 34);
+  assert.equal(normalizeChapterTarget('35'), null);
+
+  const provQ = normalizeGasQuestion({
+    question_id: 'tkad_prov_1',
+    chapter_id: 'eval_prov',
+    type: 'pg',
+    indicator: 'Tulang',
+    cognitive: 'C2',
+    question: 'Contoh soal provinsi',
+    options: JSON.stringify(['A', 'B', 'C', 'D']),
+    key: 2,
+    explanation: 'Pembahasan',
+  });
+  assert.ok(provQ);
+  assert.equal(provQ.chapterId, 'eval_prov');
+
+  const qr = normalizeGasQuizResult({
+    result_id: 'RES-1',
+    student_id: 'STU-001',
+    chapter_id: 'eval_p2',
+    score: 90,
+  });
+  assert.equal(qr.chapterId, 'eval_p2');
+  assert.equal(qr.chapterTitle, 'TKAD Sleman Paket 2 (P2)');
 });
 
 test('mergeQuestionBank overrides defaults with sheet edits and filters deleted IDs', () => {
@@ -301,13 +334,52 @@ test('all 34 chapters have unique valid YouTube IDs matching the updated dataset
   assert.equal(seenIds.size, 34);
 });
 
-test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and buildInitialQuestionBank returns 370 questions', () => {
-  const fullBank = buildInitialQuestionBank();
-  assert.equal(fullBank.length, 370);
+test('all five TKAD exam packages each provide 30 valid questions and every diagram exists on disk', () => {
+  assert.equal(EXAM_PACKAGES.length, 5);
+  const seenExamIds = new Set<string>();
 
-  const evalQuestions = fullBank.filter((q) => q.chapterId === 'eval');
-  const chapterQuestions = fullBank.filter((q) => q.chapterId !== 'eval');
-  assert.equal(evalQuestions.length, 30);
+  for (const pkg of EXAM_PACKAGES) {
+    const qs = generateQuestionsForChapter(pkg.id, pkg.title);
+    assert.equal(qs.length, 30, `Package ${pkg.id} should contain 30 questions`);
+
+    for (const q of qs) {
+      assert.equal(q.chapterId, pkg.id);
+      assert.ok(!seenExamIds.has(q.id), `Duplicate exam question id: ${q.id}`);
+      seenExamIds.add(q.id);
+      assert.ok(q.question.trim().length > 10, `Question ${q.id} should have prompt text`);
+      assert.ok(q.explanation.trim().length > 10, `Question ${q.id} should have explanation`);
+
+      if (q.imageUrl) {
+        assert.equal(sanitizeImageUrl(q.imageUrl), q.imageUrl, `Invalid imageUrl on ${q.id}`);
+        const diskPath = path.join(process.cwd(), 'public', q.imageUrl.replace(/^\/+/, ''));
+        assert.ok(fs.existsSync(diskPath), `Missing image asset for ${q.id}: ${diskPath}`);
+        assert.ok(fs.statSync(diskPath).size > 500, `Empty/corrupt image asset for ${q.id}: ${diskPath}`);
+      }
+
+      if (q.type === 'pg') {
+        assert.ok(Array.isArray(q.options) && q.options.length === 4, `PG options on ${q.id}`);
+        assert.ok(typeof q.key === 'number' && q.key >= 0 && q.key < 4, `PG key on ${q.id}`);
+      } else if (q.type === 'mcma') {
+        assert.ok(Array.isArray(q.options) && q.options.length >= 3, `MCMA options on ${q.id}`);
+        assert.ok(Array.isArray(q.keys) && q.keys.length >= 2, `MCMA keys on ${q.id}`);
+      } else {
+        assert.equal(q.type, 'kategori');
+        assert.ok(Array.isArray(q.categories) && q.categories.length === 2, `Categories on ${q.id}`);
+        assert.ok(Array.isArray(q.statements) && q.statements.length === 3, `Statements on ${q.id}`);
+      }
+    }
+  }
+
+  assert.equal(seenExamIds.size, 150);
+});
+
+test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and buildInitialQuestionBank returns 490 questions', () => {
+  const fullBank = buildInitialQuestionBank();
+  assert.equal(fullBank.length, 490);
+
+  const evalQuestions = fullBank.filter((q) => typeof q.chapterId === 'string');
+  const chapterQuestions = fullBank.filter((q) => typeof q.chapterId === 'number');
+  assert.equal(evalQuestions.length, 150);
   assert.equal(chapterQuestions.length, 340);
 
   const uniquePrompts = new Set<string>();

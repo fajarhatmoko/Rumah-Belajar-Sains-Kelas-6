@@ -1,14 +1,15 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImageOff, ImagePlus, Link2, Plus, Trash2, X } from 'lucide-react';
 import { masterChapters } from '../data/curriculum';
+import { EXAM_PACKAGES } from '../data/examPackages';
 import { api, type QuestionPayload } from '../services/api';
-import type { KategoriStatement, QuestionType, QuizQuestion } from '../types';
-import { sanitizeImageUrl } from '../utils/gasHelpers';
+import type { ChapterTarget, KategoriStatement, QuestionType, QuizQuestion } from '../types';
+import { normalizeChapterTarget, sanitizeImageUrl } from '../utils/gasHelpers';
 import { compressImageFile } from '../utils/imageCompression';
 
 interface QuestionEditorModalProps {
   initialQuestion?: QuizQuestion | null;
-  defaultChapterId: number | 'eval';
+  defaultChapterId: ChapterTarget;
   onClose: () => void;
   onSaved: (message: string) => Promise<void>;
 }
@@ -125,7 +126,7 @@ export function QuestionEditorModal({
     e.preventDefault();
     setError(null);
 
-    const parsedChapterId: number | 'eval' = chapterId === 'eval' ? 'eval' : Number(chapterId);
+    const parsedChapterId: ChapterTarget = normalizeChapterTarget(chapterId) ?? 1;
 
     let resolvedImageUrl = imageUrl;
     if (manualImageInput.trim() && manualImageInput.trim() !== (imageUrl ?? '')) {
@@ -268,12 +269,20 @@ export function QuestionEditorModal({
                 onChange={(e) => setChapterId(e.target.value)}
                 className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
               >
-                <option value="eval">Evaluasi Akhir TKAD</option>
-                {masterChapters.map((ch) => (
-                  <option key={ch.id} value={String(ch.id)}>
-                    Bab {ch.id}: {ch.title}
-                  </option>
-                ))}
+                <optgroup label="Paket Ujian TKAD">
+                  {EXAM_PACKAGES.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.title}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Materi per Bab (34 Bab)">
+                  {masterChapters.map((ch) => (
+                    <option key={ch.id} value={String(ch.id)}>
+                      Bab {ch.id}: {ch.title}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
             <div>

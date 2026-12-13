@@ -2,6 +2,20 @@ export type UserRole = 'student' | 'admin';
 
 export type QuestionType = 'pg' | 'mcma' | 'kategori';
 
+export type ExamTarget = 'eval_p1' | 'eval_p2' | 'eval_p3' | 'eval' | 'eval_prov';
+
+export type ChapterTarget = number | ExamTarget;
+
+export interface ExamPackageMeta {
+  id: ExamTarget;
+  shortLabel: string;
+  title: string;
+  subtitle: string;
+  sourceLabel: string;
+  questionCount: number;
+  durationMinutes: number;
+}
+
 export interface KategoriStatement {
   text: string;
   answer: 0 | 1;
@@ -57,7 +71,7 @@ export interface BadgeDefinition {
 
 export interface QuizQuestion {
   id: string;
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   type: QuestionType;
   indicator: string;
   cognitive: string;
@@ -83,6 +97,7 @@ export interface StudentProgress {
   level: number;
   completedChapters: number[];
   quizScores: Record<number, number>;
+  examScores?: Partial<Record<ExamTarget, number>>;
   badgesUnlocked: string[];
   lastStudiedChapter: number;
   evalScore: number | null;
@@ -144,7 +159,7 @@ export interface QuizResultRecord {
   studentName: string;
   username: string;
   kelas: string;
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   chapterTitle: string;
   score: number;
   correctCount: number;

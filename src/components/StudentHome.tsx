@@ -1,7 +1,12 @@
 import { BookOpen, CheckCircle2, Flag, Play, Star, Trophy } from 'lucide-react';
 import { masterChapters } from '../data/curriculum';
+import { EXAM_PACKAGES } from '../data/examPackages';
 import type { StudentProgress } from '../types';
-import { computeStudentStats } from '../utils/learningLogic';
+import {
+  computeStudentStats,
+  getBestExamScore,
+  getCompletedExamCount,
+} from '../utils/learningLogic';
 
 interface StudentHomeProps {
   studentName: string;
@@ -21,6 +26,8 @@ export function StudentHome({
   onNavigateTab,
 }: StudentHomeProps) {
   const stats = computeStudentStats(progress, masterChapters.length);
+  const completedExamCount = getCompletedExamCount(progress);
+  const bestExamScore = getBestExamScore(progress);
   const lastChapter =
     masterChapters.find((c) => c.id === progress.lastStudiedChapter) ?? masterChapters[0];
 
@@ -102,10 +109,10 @@ export function StudentHome({
             <Flag className="w-4 h-4 text-rose-600 dark:text-rose-400" />
           </div>
           <div className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {progress.evalScore !== null ? progress.evalScore : '-'}
+            {bestExamScore !== null ? bestExamScore : '-'}
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {progress.evalScore !== null ? 'Sudah dikerjakan' : 'Belum dikerjakan'}
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            {completedExamCount} / {EXAM_PACKAGES.length} Paket Selesai
           </p>
         </div>
       </section>
@@ -131,9 +138,9 @@ export function StudentHome({
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Simulasi Ujian Akhir TKAD</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Simulasi Ujian TKAD (5 Paket)</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Latihan 30 soal TKAD Paket 4 (PG, MCMA, dan Kategori) lengkap dengan pembahasan kunci jawaban.
+              Tersedia 5 paket latihan ujian (Sleman Paket 1–4 &amp; Provinsi) dengan soal PG, MCMA, dan Kategori.
             </p>
           </div>
           <button
@@ -142,7 +149,7 @@ export function StudentHome({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold transition-colors whitespace-nowrap shrink-0"
           >
             <Flag className="w-4 h-4" />
-            <span>Mulai Ujian</span>
+            <span>Pilih Paket</span>
           </button>
         </div>
       </section>

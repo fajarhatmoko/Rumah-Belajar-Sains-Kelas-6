@@ -11,16 +11,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { generateQuestionsForChapter, masterChapters } from '../data/curriculum';
+import { getExamPackageMeta } from '../data/examPackages';
 import type { QuizSubmissionPayload } from '../services/api';
-import type { QuizAnswerDetail, QuizAnswerValue, QuizQuestion } from '../types';
+import type { ChapterTarget, QuizAnswerDetail, QuizAnswerValue, QuizQuestion } from '../types';
 import {
   calculateQuizResult,
+  isExamTarget,
   isQuestionAnswered,
   isQuestionCorrect,
 } from '../utils/learningLogic';
 
 interface QuizRunnerProps {
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   bankQuestions: QuizQuestion[];
   passingScore?: number;
   onFinishQuiz: (submission: QuizSubmissionPayload) => Promise<void>;
@@ -65,24 +67,24 @@ export function QuizRunner({
   onFinishQuiz,
   onExit,
 }: QuizRunnerProps) {
-  const chapter =
-    chapterId === 'eval'
-      ? null
-      : masterChapters.find((c) => c.id === chapterId) ?? masterChapters[0];
+  const isExam = isExamTarget(chapterId);
+  const examMeta = isExam ? getExamPackageMeta(chapterId) : null;
+  const chapter = isExam
+    ? null
+    : masterChapters.find((c) => c.id === chapterId) ?? masterChapters[0];
 
-  const quizTitle =
-    chapterId === 'eval'
-      ? 'Evaluasi Akhir TKAD IPA'
-      : `Kuis Bab ${chapter?.id}: ${chapter?.title}`;
+  const quizTitle = examMeta
+    ? examMeta.title
+    : `Kuis Bab ${chapter?.id}: ${chapter?.title}`;
 
   const questions = useMemo(
     () =>
       generateQuestionsForChapter(
         chapterId,
-        chapter ? chapter.title : 'Evaluasi TKAD',
+        examMeta ? examMeta.title : chapter ? chapter.title : 'Evaluasi TKAD',
         bankQuestions
       ),
-    [chapterId, chapter, bankQuestions]
+    [chapterId, examMeta, chapter, bankQuestions]
   );
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -257,7 +259,7 @@ export function QuizRunner({
               onClick={onExit}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors whitespace-nowrap"
             >
-              <span>Kembali ke Daftar Bab</span>
+              <span>{isExam ? 'Kembali ke Pilihan Paket' : 'Kembali ke Daftar Bab'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -422,7 +424,7 @@ export function QuizRunner({
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Keluar Kuis</span>
+          <span>{isExam ? 'Pilih Paket' : 'Keluar Kuis'}</span>
         </button>
 
         <div className="flex-1 max-w-md bg-slate-200 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">

@@ -5,6 +5,8 @@ import {
   calculateQuizResult,
   computeStudentStats,
   computeUnlockedBadges,
+  getBestExamScore,
+  getCompletedExamCount,
   isQuestionAnswered,
   isQuestionCorrect,
   validateStudentRegistration,
@@ -17,6 +19,7 @@ function makeEmptyProgress(): StudentProgress {
     level: 1,
     completedChapters: [],
     quizScores: {},
+    examScores: {},
     badgesUnlocked: [],
     lastStudiedChapter: 1,
     evalScore: null,
@@ -84,7 +87,7 @@ test('calculateQuizResult evaluates pg, mcma, and kategori questions accurately'
   assert.equal(isQuestionCorrect(questions[2], [0, 1]), true);
 });
 
-test('applyQuizSubmission unlocks badges and updates XP and level', () => {
+test('applyQuizSubmission unlocks badges and updates XP, level, and examScores across packages', () => {
   const initial = makeEmptyProgress();
   const afterCh1 = applyQuizSubmission(initial, 1, 100);
   assert.deepEqual(afterCh1.completedChapters, [1]);
@@ -94,10 +97,19 @@ test('applyQuizSubmission unlocks badges and updates XP and level', () => {
   assert.ok(afterCh1.badgesUnlocked.includes('b6'));
   assert.ok(afterCh1.badgesUnlocked.includes('b8'));
 
-  const afterEval = applyQuizSubmission(afterCh1, 'eval', 80);
-  assert.equal(afterEval.evalScore, 80);
-  assert.ok(afterEval.badgesUnlocked.includes('b17'));
-  assert.equal(afterEval.xp, 180);
+  const afterP1 = applyQuizSubmission(afterCh1, 'eval_p1', 83);
+  assert.equal(afterP1.examScores?.eval_p1, 83);
+  assert.equal(afterP1.evalScore, null);
+  assert.equal(getCompletedExamCount(afterP1), 1);
+  assert.equal(getBestExamScore(afterP1), 83);
+  assert.ok(afterP1.badgesUnlocked.includes('b17'));
+
+  const afterEval = applyQuizSubmission(afterP1, 'eval', 90);
+  assert.equal(afterEval.evalScore, 90);
+  assert.equal(afterEval.examScores?.eval, 90);
+  assert.equal(getCompletedExamCount(afterEval), 2);
+  assert.equal(getBestExamScore(afterEval), 90);
+  assert.equal(afterEval.xp, 273);
   assert.equal(afterEval.level, 2);
 });
 

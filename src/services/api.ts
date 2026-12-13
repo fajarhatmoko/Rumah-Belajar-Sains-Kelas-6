@@ -3,6 +3,8 @@ import type {
   AdminAccount,
   AppSettings,
   AuthSession,
+  ChapterTarget,
+  ExamTarget,
   GasAllData,
   KategoriStatement,
   QuestionType,
@@ -24,18 +26,24 @@ import {
   sanitizeImageUrl,
   validateGasUrl,
 } from '../utils/gasHelpers';
-import { applyQuizSubmission, validateStudentRegistration } from '../utils/learningLogic';
+import {
+  applyQuizSubmission,
+  computeUnlockedBadges,
+  getEffectiveExamScores,
+  isExamTarget,
+  validateStudentRegistration,
+} from '../utils/learningLogic';
 
 export const DEFAULT_GAS_URL =
   import.meta.env?.VITE_GAS_WEBAPP_URL?.trim() ||
   'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec';
 
 const GAS_URL_OVERRIDE_KEY = 'rbs_gas_url_override';
-const GAS_CACHE_KEY = 'rbs_gas_cache_v4';
+const GAS_CACHE_KEY = 'rbs_gas_cache_v5';
 
 export interface QuestionPayload {
   id?: string;
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   type: QuestionType;
   indicator: string;
   cognitive: string;
@@ -50,7 +58,7 @@ export interface QuestionPayload {
 }
 
 export interface QuizSubmissionPayload {
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   chapterTitle: string;
   score: number;
   correctCount: number;
@@ -222,6 +230,7 @@ function serializeStudentPayload(input: {
     badges: input.progress.badgesUnlocked,
     badgesUnlocked: input.progress.badgesUnlocked,
     quiz_scores: input.progress.quizScores,
+    exam_scores: getEffectiveExamScores(input.progress),
     eval_score: input.progress.evalScore,
     last_studied_chapter: input.progress.lastStudiedChapter,
     progress: input.progress,
@@ -310,23 +319,33 @@ export const api = {
         if (stuResults.length === 0) return stu;
         const nextScores = { ...stu.progress.quizScores };
         const nextCompleted = new Set(stu.progress.completedChapters);
+        const nextExamScores: Partial<Record<ExamTarget, number>> = {
+          ...getEffectiveExamScores(stu.progress),
+        };
         let nextEval = stu.progress.evalScore;
         stuResults.forEach((qr) => {
-          if (qr.chapterId === 'eval') {
-            nextEval = nextEval === null ? qr.score : Math.max(nextEval, qr.score);
+          if (isExamTarget(qr.chapterId)) {
+            const prevExam = nextExamScores[qr.chapterId];
+            nextExamScores[qr.chapterId] = prevExam === undefined ? qr.score : Math.max(prevExam, qr.score);
+            if (qr.chapterId === 'eval') {
+              nextEval = nextEval === null ? qr.score : Math.max(nextEval, qr.score);
+            }
           } else {
             nextScores[qr.chapterId] = Math.max(nextScores[qr.chapterId] ?? 0, qr.score);
             nextCompleted.add(qr.chapterId);
           }
         });
+        const nextProgress: StudentProgress = {
+          ...stu.progress,
+          completedChapters: Array.from(nextCompleted).sort((a, b) => a - b),
+          quizScores: nextScores,
+          examScores: nextExamScores,
+          evalScore: nextEval,
+        };
+        nextProgress.badgesUnlocked = computeUnlockedBadges(nextProgress);
         return {
           ...stu,
-          progress: {
-            ...stu.progress,
-            completedChapters: Array.from(nextCompleted).sort((a, b) => a - b),
-            quizScores: nextScores,
-            evalScore: nextEval,
-          },
+          progress: nextProgress,
         };
       });
 
@@ -616,6 +635,7 @@ export const api = {
       bab_selesai: nextProgress.completedChapters,
       badges: nextProgress.badgesUnlocked,
       quiz_scores: nextProgress.quizScores,
+      exam_scores: getEffectiveExamScores(nextProgress),
       eval_score: nextProgress.evalScore,
       last_studied_chapter: nextProgress.lastStudiedChapter,
       progress: nextProgress,

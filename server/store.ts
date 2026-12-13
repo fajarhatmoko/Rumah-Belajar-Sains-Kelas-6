@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildInitialQuestionBank } from '../src/data/curriculum';
 import type {
+  ChapterTarget,
   KategoriStatement,
   QuestionType,
   QuizQuestion,
@@ -10,7 +11,7 @@ import type {
   StudentSummary,
   UserRole,
 } from '../src/types';
-import { applyQuizSubmission, validateStudentRegistration } from '../src/utils/learningLogic';
+import { applyQuizSubmission, isExamTarget, validateStudentRegistration } from '../src/utils/learningLogic';
 
 export interface StoredStudent {
   id: string;
@@ -39,7 +40,7 @@ export interface TokenPayload {
 }
 
 export interface QuestionUpsertInput {
-  chapterId: number | 'eval';
+  chapterId: ChapterTarget;
   type: QuestionType;
   indicator: string;
   cognitive: string;
@@ -56,7 +57,7 @@ export interface QuestionUpsertInput {
 const DEFAULT_FALLBACK_SECRET = crypto.randomBytes(32);
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const SAFE_UPLOAD_FILENAME_RE = /^[a-f0-9-]+\.(png|jpg|webp)$/i;
-const SAFE_UPLOAD_URL_RE = /^\/api\/uploads\/[a-f0-9-]+\.(png|jpg|webp)$/i;
+const SAFE_UPLOAD_URL_RE = /^\/(api\/uploads|assets)\/[a-zA-Z0-9_/-]+\.(png|jpg|webp)$/i;
 
 function getSigningSecret(): Buffer {
   const envSecret = process.env.SESSION_SECRET?.trim();
@@ -132,6 +133,7 @@ export function createEmptyProgress(): StudentProgress {
     level: 1,
     completedChapters: [],
     quizScores: {},
+    examScores: {},
     badgesUnlocked: [],
     lastStudiedChapter: 1,
     evalScore: null,
@@ -156,6 +158,7 @@ function createSeedStore(): StoreData {
           level: 4,
           completedChapters: [1, 2, 3, 6, 14],
           quizScores: { 1: 100, 2: 90, 3: 85, 6: 100, 14: 95 },
+          examScores: { eval: 92 },
           badgesUnlocked: ['b1', 'b2', 'b6', 'b7', 'b8', 'b19'],
           lastStudiedChapter: 15,
           evalScore: 92,
@@ -174,6 +177,7 @@ function createSeedStore(): StoreData {
           level: 2,
           completedChapters: [1, 2, 10],
           quizScores: { 1: 80, 2: 85, 10: 100 },
+          examScores: {},
           badgesUnlocked: ['b1', 'b6', 'b8'],
           lastStudiedChapter: 11,
           evalScore: null,
@@ -192,6 +196,7 @@ function createSeedStore(): StoreData {
           level: 4,
           completedChapters: [1, 2, 3, 4, 27, 30, 31],
           quizScores: { 1: 90, 2: 80, 3: 95, 4: 85, 27: 100, 30: 90, 31: 95 },
+          examScores: { eval: 88 },
           badgesUnlocked: ['b1', 'b2', 'b5', 'b6', 'b7', 'b8', 'b9', 'b11', 'b14', 'b19'],
           lastStudiedChapter: 32,
           evalScore: 88,
@@ -210,6 +215,7 @@ function createSeedStore(): StoreData {
           level: 1,
           completedChapters: [1],
           quizScores: { 1: 80 },
+          examScores: {},
           badgesUnlocked: ['b1'],
           lastStudiedChapter: 2,
           evalScore: null,
@@ -226,7 +232,7 @@ function validateQuestionPayload(
 ): { ok: true; normalized: Omit<QuizQuestion, 'id' | 'isCustom'> } | { ok: false; error: string } {
   const { chapterId, type, indicator, cognitive, question, imageUrl, explanation } = input;
 
-  if (chapterId !== 'eval' && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+  if (!isExamTarget(chapterId) && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
     return { ok: false, error: 'Target bab tidak valid.' };
   }
   if (type !== 'pg' && type !== 'mcma' && type !== 'kategori') {
@@ -542,7 +548,7 @@ export class AppStore {
     return student.progress;
   }
 
-  recordStudentQuiz(studentId: string, chapterId: number | 'eval', score: number): StudentProgress | null {
+  recordStudentQuiz(studentId: string, chapterId: ChapterTarget, score: number): StudentProgress | null {
     const student = this.data.students.find((s) => s.id === studentId);
     if (!student) return null;
     const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
@@ -585,7 +591,7 @@ export class AppStore {
     return false;
   }
 
-  listQuestions(chapterId?: number | 'eval'): QuizQuestion[] {
+  listQuestions(chapterId?: ChapterTarget): QuizQuestion[] {
     if (chapterId === undefined) {
       return this.data.questions;
     }

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { masterChapters } from '../data/curriculum';
+import { EXAM_PACKAGES, getExamPackageMeta } from '../data/examPackages';
 import {
   api,
   getGasUrl,
@@ -35,13 +36,20 @@ import type {
   AdminAccount,
   AppSettings,
   AuthSession,
+  ChapterTarget,
   QuestionType,
   QuizQuestion,
   QuizResultRecord,
   StudentSummary,
 } from '../types';
 import { parseStudentImportText } from '../utils/gasHelpers';
-import { computeStudentStats } from '../utils/learningLogic';
+import {
+  computeStudentStats,
+  getBestExamScore,
+  getCompletedExamCount,
+  getEffectiveExamScores,
+  isExamTarget,
+} from '../utils/learningLogic';
 import { QuestionEditorModal } from './QuestionEditorModal';
 import { TopBar, type NavItem } from './TopBar';
 
@@ -144,7 +152,7 @@ export function AdminDashboard({
   const [importRawText, setImportRawText] = useState('');
 
   // Chapter-based Question Bank state
-  const [selectedChapterTarget, setSelectedChapterTarget] = useState<number | 'eval'>(1);
+  const [selectedChapterTarget, setSelectedChapterTarget] = useState<ChapterTarget>(1);
   const [chapterSearch, setChapterSearch] = useState('');
   const [questionTypeFilter, setQuestionTypeFilter] = useState<'all' | QuestionType>('all');
   const [editorState, setEditorState] = useState<{
@@ -191,7 +199,7 @@ export function AdminDashboard({
         sumAvg += st.avgScore;
         countedWithScores += 1;
       }
-      if (stu.progress.evalScore !== null) {
+      if (stu.progress.evalScore !== null || getCompletedExamCount(stu.progress) > 0) {
         evalCompletedCount += 1;
       }
     });
@@ -231,10 +239,13 @@ export function AdminDashboard({
 
   const filteredChapterMenu = useMemo(() => {
     const q = chapterSearch.trim().toLowerCase();
-    const items: Array<{ id: number | 'eval'; label: string }> = [
-      { id: 'eval', label: 'Evaluasi Akhir TKAD' },
+    const items: Array<{ id: ChapterTarget; label: string }> = [
+      ...EXAM_PACKAGES.map((pkg) => ({
+        id: pkg.id as ChapterTarget,
+        label: pkg.title,
+      })),
       ...masterChapters.map((ch) => ({
-        id: ch.id as number | 'eval',
+        id: ch.id as ChapterTarget,
         label: `Bab ${ch.id}. ${ch.title}`,
       })),
     ];
@@ -243,7 +254,9 @@ export function AdminDashboard({
   }, [chapterSearch]);
 
   const selectedChapterTitle = useMemo(() => {
-    if (selectedChapterTarget === 'eval') return 'Evaluasi Akhir TKAD';
+    if (isExamTarget(selectedChapterTarget)) {
+      return getExamPackageMeta(selectedChapterTarget).title;
+    }
     const found = masterChapters.find((c) => c.id === selectedChapterTarget);
     return found ? `Bab ${found.id}: ${found.title}` : 'Daftar Soal';
   }, [selectedChapterTarget]);
@@ -738,6 +751,8 @@ export function AdminDashboard({
                             .slice(0, 10)
                             .map((stu) => {
                               const st = computeStudentStats(stu.progress, masterChapters.length);
+                              const bestExam = getBestExamScore(stu.progress);
+                              const examCount = getCompletedExamCount(stu.progress);
                               return (
                                 <tr
                                   key={stu.id}
@@ -756,7 +771,7 @@ export function AdminDashboard({
                                     {st.avgScore}
                                   </td>
                                   <td className="py-3 px-6 text-right font-mono-nums font-semibold text-slate-700 dark:text-slate-200">
-                                    {stu.progress.evalScore ?? '-'}
+                                    {bestExam !== null ? `${bestExam} (${examCount}/${EXAM_PACKAGES.length})` : '-'}
                                   </td>
                                 </tr>
                               );
@@ -1722,11 +1737,28 @@ export function AdminDashboard({
                   <span>{detailStudent.progress.badgesUnlocked.length} Lencana Terbuka</span>
                 </span>
                 <span className="tabular-nums">
-                  Nilai Ujian Akhir: {detailStudent.progress.evalScore ?? '-'}
+                  Nilai Terbaik Ujian: {getBestExamScore(detailStudent.progress) ?? '-'}
                 </span>
               </div>
 
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+                {EXAM_PACKAGES.map((pkg) => {
+                  const examScoresMap = getEffectiveExamScores(detailStudent.progress);
+                  const sc = examScoresMap[pkg.id];
+                  return (
+                    <div key={pkg.id} className="px-4 py-2 flex items-center justify-between text-xs bg-slate-50/50 dark:bg-slate-800/20">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {pkg.title}
+                      </span>
+                      <span className="font-mono-nums font-bold text-sky-700 dark:text-sky-300">
+                        {typeof sc === 'number' ? sc : '-'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 max-h-60 overflow-y-auto">
                 {masterChapters.map((ch) => {
                   const score = detailStudent.progress.quizScores[ch.id];
                   return (

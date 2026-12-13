@@ -1,6 +1,9 @@
+import { EXAM_PACKAGE_MAP } from '../data/examPackages';
 import type {
   AdminAccount,
   AppSettings,
+  ChapterTarget,
+  ExamTarget,
   KategoriStatement,
   QuestionType,
   QuizAnswerDetail,
@@ -9,7 +12,25 @@ import type {
   StudentProgress,
   StudentSummary,
 } from '../types';
-import { computeStudentStats, computeUnlockedBadges } from './learningLogic';
+import { computeStudentStats, computeUnlockedBadges, isExamTarget } from './learningLogic';
+
+export function normalizeChapterTarget(raw: unknown): ChapterTarget | null {
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (isExamTarget(normalized)) {
+      return normalized;
+    }
+    const num = Number(normalized);
+    if (Number.isInteger(num) && num >= 1 && num <= 34) {
+      return num;
+    }
+    return null;
+  }
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 34) {
+    return raw;
+  }
+  return null;
+}
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   schoolName: 'Rumah Belajar Sains Kelas 6',
@@ -25,6 +46,7 @@ export function createEmptyProgress(): StudentProgress {
     level: 1,
     completedChapters: [],
     quizScores: {},
+    examScores: {},
     badgesUnlocked: [],
     lastStudiedChapter: 1,
     evalScore: null,
@@ -191,11 +213,30 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
   const xpRaw = Number(rawProgress.xp ?? raw.total_poin ?? raw.xp ?? 0);
   const xp = Number.isFinite(xpRaw) && xpRaw >= 0 ? Math.round(xpRaw) : 0;
 
+  const rawExamScores = safeJsonParse<Record<string, unknown>>(
+    raw.exam_scores ?? raw.examScores ?? rawProgress.examScores,
+    {}
+  );
+  const examScores: Partial<Record<ExamTarget, number>> = {};
+  Object.entries(rawExamScores).forEach(([k, v]) => {
+    const keyLower = k.trim().toLowerCase();
+    const sc = Number(v);
+    if (isExamTarget(keyLower) && Number.isFinite(sc)) {
+      examScores[keyLower] = Math.max(0, Math.min(100, Math.round(sc)));
+    }
+  });
+
   const evalRaw = rawProgress.evalScore ?? raw.eval_score ?? raw.evalScore;
-  const evalScore =
+  let evalScore =
     evalRaw !== null && evalRaw !== undefined && evalRaw !== '' && Number.isFinite(Number(evalRaw))
       ? Math.max(0, Math.min(100, Math.round(Number(evalRaw))))
       : null;
+
+  if (evalScore !== null && examScores.eval === undefined) {
+    examScores.eval = evalScore;
+  } else if (evalScore === null && typeof examScores.eval === 'number') {
+    evalScore = examScores.eval;
+  }
 
   const lastChapterRaw = Number(rawProgress.lastStudiedChapter ?? raw.last_studied_chapter ?? 1);
   const lastStudiedChapter =
@@ -208,6 +249,7 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
     level: Math.max(1, Math.floor(xp / 150) + 1),
     completedChapters,
     quizScores,
+    examScores,
     badgesUnlocked: Array.from(
       new Set(badgesFromProgress.length > 0 ? badgesFromProgress : badgesFromRow)
     ),
@@ -239,11 +281,8 @@ export function normalizeGasQuestion(raw: Record<string, unknown>): QuizQuestion
   if (!id) return null;
 
   const rawChapter = raw.chapter_id ?? raw.chapterId;
-  const chapterId: number | 'eval' =
-    rawChapter === 'eval' || String(rawChapter).toLowerCase() === 'eval'
-      ? 'eval'
-      : Number(rawChapter);
-  if (chapterId !== 'eval' && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+  const chapterId = normalizeChapterTarget(rawChapter);
+  if (chapterId === null) {
     return null;
   }
 
@@ -333,11 +372,9 @@ export function normalizeGasQuestion(raw: Record<string, unknown>): QuizQuestion
 
 export function normalizeGasQuizResult(raw: Record<string, unknown>): QuizResultRecord {
   const rawChapter = raw.chapter_id ?? raw.chapterId;
-  const chapterId: number | 'eval' =
-    rawChapter === 'eval' || String(rawChapter).toLowerCase() === 'eval'
-      ? 'eval'
-      : Number(rawChapter) || 1;
+  const chapterId: ChapterTarget = normalizeChapterTarget(rawChapter) ?? 1;
   const details = safeJsonParse<QuizAnswerDetail[]>(raw.details ?? raw.detail_jawaban, []);
+  const defaultTitle = isExamTarget(chapterId) ? EXAM_PACKAGE_MAP[chapterId].title : `Bab ${chapterId}`;
 
   return {
     id: String(raw.result_id ?? raw.id ?? `${raw.student_id ?? 'stu'}_${chapterId}_${raw.submitted_at ?? ''}`),
@@ -346,7 +383,7 @@ export function normalizeGasQuizResult(raw: Record<string, unknown>): QuizResult
     username: String(raw.username ?? ''),
     kelas: String(raw.kelas ?? ''),
     chapterId,
-    chapterTitle: String(raw.chapter_title ?? raw.chapterTitle ?? (chapterId === 'eval' ? 'Evaluasi Akhir TKAD' : `Bab ${chapterId}`)),
+    chapterTitle: String(raw.chapter_title ?? raw.chapterTitle ?? defaultTitle),
     score: Number(raw.score ?? raw.nilai ?? 0) || 0,
     correctCount: Number(raw.correct_count ?? raw.correctCount ?? 0) || 0,
     wrongCount: Number(raw.wrong_count ?? raw.wrongCount ?? 0) || 0,

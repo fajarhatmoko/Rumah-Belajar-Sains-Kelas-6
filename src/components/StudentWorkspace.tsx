@@ -1,9 +1,25 @@
 import { useState } from 'react';
-import { BookOpen, Flag, Home, Medal, PieChart } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Flag,
+  Home,
+  Medal,
+  PieChart,
+} from 'lucide-react';
+import { EXAM_PACKAGES } from '../data/examPackages';
 import { api, type QuizSubmissionPayload } from '../services/api';
-import type { AuthSession, QuizQuestion, StudentProgress } from '../types';
+import type { AuthSession, ExamTarget, QuizQuestion, StudentProgress } from '../types';
 import { createEmptyProgress } from '../utils/gasHelpers';
-import { applyQuizSubmission } from '../utils/learningLogic';
+import {
+  applyQuizSubmission,
+  getBestExamScore,
+  getCompletedExamCount,
+  getEffectiveExamScores,
+} from '../utils/learningLogic';
 import { BadgeGallery } from './BadgeGallery';
 import { ChapterList } from './ChapterList';
 import { ChapterStudy } from './ChapterStudy';
@@ -47,8 +63,12 @@ export function StudentWorkspace({
   const [selectedChapterId, setSelectedChapterId] = useState<number>(
     session.progress?.lastStudiedChapter ?? 1
   );
+  const [selectedExamTarget, setSelectedExamTarget] = useState<ExamTarget | null>(null);
 
   const progress: StudentProgress = session.progress ?? createEmptyProgress();
+  const examScores = getEffectiveExamScores(progress);
+  const completedExamCount = getCompletedExamCount(progress);
+  const bestExamScore = getBestExamScore(progress);
 
   const handleOpenChapter = (chapterId: number) => {
     setSelectedChapterId(chapterId);
@@ -71,6 +91,18 @@ export function StudentWorkspace({
   const handleStartQuiz = (chapterId: number) => {
     setSelectedChapterId(chapterId);
     setActiveTab('kuis');
+  };
+
+  const handleStartExam = (target: ExamTarget) => {
+    setSelectedExamTarget(target);
+    setActiveTab('evaluasi');
+  };
+
+  const handleSelectMainTab = (tab: StudentTab) => {
+    if (tab === 'evaluasi') {
+      setSelectedExamTarget(null);
+    }
+    setActiveTab(tab);
   };
 
   const handleFinishQuiz = async (submission: QuizSubmissionPayload) => {
@@ -109,7 +141,7 @@ export function StudentWorkspace({
         }
         navItems={STUDENT_NAV_ITEMS}
         activeNav={topActiveNav}
-        onSelectNav={(id) => setActiveTab(id as StudentTab)}
+        onSelectNav={(id) => handleSelectMainTab(id as StudentTab)}
         onLogout={onLogout}
       />
 
@@ -121,7 +153,7 @@ export function StudentWorkspace({
             isGuestPreview={session.isGuestPreview}
             progress={progress}
             onOpenChapter={handleOpenChapter}
-            onNavigateTab={(tab) => setActiveTab(tab)}
+            onNavigateTab={(tab) => handleSelectMainTab(tab)}
           />
         )}
 
@@ -157,6 +189,7 @@ export function StudentWorkspace({
             progress={progress}
             passingScore={passingScore}
             onStartQuiz={handleStartQuiz}
+            onStartExam={handleStartExam}
           />
         )}
 
@@ -164,16 +197,122 @@ export function StudentWorkspace({
           <BadgeGallery progress={progress} onResetProgress={handleResetProgress} />
         )}
 
-        {activeTab === 'evaluasi' && (
-          <QuizRunner
-            key="quiz_eval"
-            chapterId="eval"
-            bankQuestions={bankQuestions}
-            passingScore={passingScore}
-            onFinishQuiz={handleFinishQuiz}
-            onExit={() => setActiveTab('beranda')}
-          />
-        )}
+        {activeTab === 'evaluasi' &&
+          (selectedExamTarget ? (
+            <QuizRunner
+              key={`quiz_${selectedExamTarget}`}
+              chapterId={selectedExamTarget}
+              bankQuestions={bankQuestions}
+              passingScore={passingScore}
+              onFinishQuiz={handleFinishQuiz}
+              onExit={() => setSelectedExamTarget(null)}
+            />
+          ) : (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                    Pilihan Paket Ujian TKAD IPAS
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Pilih salah satu paket ujian untuk dikerjakan secara terpisah lengkap dengan kunci jawaban dan pembahasan.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 text-xs">
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400">Paket Selesai: </span>
+                    <strong className="font-mono-nums text-slate-900 dark:text-white">
+                      {completedExamCount} / {EXAM_PACKAGES.length}
+                    </strong>
+                  </div>
+                  <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400">Nilai Terbaik: </span>
+                    <strong className="font-mono-nums text-sky-600 dark:text-sky-400">
+                      {bestExamScore !== null ? bestExamScore : '-'}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {EXAM_PACKAGES.map((pkg, idx) => {
+                  const score = examScores[pkg.id];
+                  const hasScore = typeof score === 'number';
+                  const isPass = hasScore && score >= passingScore;
+                  const questionCount =
+                    bankQuestions.filter((q) => q.chapterId === pkg.id).length || pkg.questionCount;
+                  const isSpanFull =
+                    idx === EXAM_PACKAGES.length - 1 && EXAM_PACKAGES.length % 2 === 1;
+
+                  return (
+                    <article
+                      key={pkg.id}
+                      className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 ${
+                        isSpanFull ? 'md:col-span-2' : ''
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>{pkg.sourceLabel}</span>
+                          </span>
+
+                          {hasScore ? (
+                            <span
+                              className={`inline-flex items-center gap-1 font-bold tabular-nums ${
+                                isPass
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Nilai: {score}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Belum dikerjakan</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div>
+                          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                            {pkg.title}
+                          </h2>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                            {pkg.subtitle}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                        <div className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                          {questionCount} Soal · {pkg.durationMinutes} Menit
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleStartExam(pkg.id)}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                            hasScore
+                              ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white'
+                              : 'bg-sky-600 hover:bg-sky-700 text-white'
+                          }`}
+                        >
+                          <span>{hasScore ? 'Kerjakan Ulang' : 'Mulai Ujian'}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
       </main>
 
       {/* Mobile Bottom Navigation */}
@@ -183,7 +322,7 @@ export function StudentWorkspace({
       >
         <button
           type="button"
-          onClick={() => setActiveTab('beranda')}
+          onClick={() => handleSelectMainTab('beranda')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
             topActiveNav === 'beranda'
               ? 'text-sky-600 dark:text-sky-400'
@@ -195,7 +334,7 @@ export function StudentWorkspace({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('materi')}
+          onClick={() => handleSelectMainTab('materi')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
             topActiveNav === 'materi'
               ? 'text-sky-600 dark:text-sky-400'
@@ -207,7 +346,7 @@ export function StudentWorkspace({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('progres')}
+          onClick={() => handleSelectMainTab('progres')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
             topActiveNav === 'progres'
               ? 'text-sky-600 dark:text-sky-400'
@@ -219,7 +358,7 @@ export function StudentWorkspace({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('prestasi')}
+          onClick={() => handleSelectMainTab('prestasi')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
             topActiveNav === 'prestasi'
               ? 'text-sky-600 dark:text-sky-400'
@@ -231,7 +370,7 @@ export function StudentWorkspace({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('evaluasi')}
+          onClick={() => handleSelectMainTab('evaluasi')}
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
             topActiveNav === 'evaluasi'
               ? 'text-sky-600 dark:text-sky-400'

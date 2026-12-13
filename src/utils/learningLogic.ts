@@ -1,4 +1,43 @@
-import type { QuizAnswerValue, QuizQuestion, StudentProgress } from '../types';
+import type { ChapterTarget, ExamTarget, QuizAnswerValue, QuizQuestion, StudentProgress } from '../types';
+
+export const EXAM_TARGETS: readonly ExamTarget[] = [
+  'eval_p1',
+  'eval_p2',
+  'eval_p3',
+  'eval',
+  'eval_prov',
+];
+
+export function isExamTarget(value: unknown): value is ExamTarget {
+  return (
+    value === 'eval_p1' ||
+    value === 'eval_p2' ||
+    value === 'eval_p3' ||
+    value === 'eval' ||
+    value === 'eval_prov'
+  );
+}
+
+export function getEffectiveExamScores(progress: StudentProgress): Partial<Record<ExamTarget, number>> {
+  const scores: Partial<Record<ExamTarget, number>> = { ...(progress.examScores ?? {}) };
+  if (progress.evalScore !== null && scores.eval === undefined) {
+    scores.eval = progress.evalScore;
+  }
+  return scores;
+}
+
+export function getBestExamScore(progress: StudentProgress): number | null {
+  const values = Object.values(getEffectiveExamScores(progress)).filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v)
+  );
+  if (values.length === 0) return null;
+  return Math.max(...values);
+}
+
+export function getCompletedExamCount(progress: StudentProgress): number {
+  const scores = getEffectiveExamScores(progress);
+  return EXAM_TARGETS.filter((id) => typeof scores[id] === 'number').length;
+}
 
 export interface QuizEvaluationResult {
   score: number;
@@ -123,7 +162,7 @@ export function computeUnlockedBadges(progress: StudentProgress): string[] {
   if (progress.completedChapters.includes(30)) unlocked.add('b14');
   if (progress.completedChapters.includes(29)) unlocked.add('b15');
   if (progress.completedChapters.includes(24)) unlocked.add('b16');
-  if (progress.evalScore !== null) unlocked.add('b17');
+  if (progress.evalScore !== null || getCompletedExamCount(progress) > 0) unlocked.add('b17');
   if (unlocked.size >= 10) unlocked.add('b18');
   if (done >= 10 && avg >= 90) unlocked.add('b20');
 
@@ -146,15 +185,21 @@ export function computeStudentStats(
 
 export function applyQuizSubmission(
   current: StudentProgress,
-  chapterId: number | 'eval',
+  chapterId: ChapterTarget,
   score: number
 ): StudentProgress {
   const nextCompleted = new Set(current.completedChapters);
   const nextScores = { ...current.quizScores };
+  const nextExamScores: Partial<Record<ExamTarget, number>> = {
+    ...getEffectiveExamScores(current),
+  };
   let nextEvalScore = current.evalScore;
 
-  if (chapterId === 'eval') {
-    nextEvalScore = score;
+  if (isExamTarget(chapterId)) {
+    nextExamScores[chapterId] = score;
+    if (chapterId === 'eval') {
+      nextEvalScore = score;
+    }
   } else {
     nextScores[chapterId] = Math.max(nextScores[chapterId] ?? 0, score);
     nextCompleted.add(chapterId);
@@ -167,6 +212,7 @@ export function applyQuizSubmission(
     level: Math.max(1, Math.floor(nextXp / 150) + 1),
     completedChapters: Array.from(nextCompleted).sort((a, b) => a - b),
     quizScores: nextScores,
+    examScores: nextExamScores,
     evalScore: nextEvalScore,
     updatedAt: new Date().toISOString(),
   };
