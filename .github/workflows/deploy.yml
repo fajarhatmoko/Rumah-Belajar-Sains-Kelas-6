@@ -1,7 +1,3 @@
-# Deploy Rumah Belajar Sains Kelas 6 ke GitHub Pages
-# Domain: paketsinau.web.id
-# Repo: https://github.com/fajarhatmoko/Rumah-Belajar-Sains-Kelas-6.git
-
 name: Deploy to GitHub Pages
 
 on:
@@ -28,18 +24,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 20
+          bun-version: latest
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: bun install --frozen-lockfile
 
       - name: Build
         env:
           VITE_GAS_WEBAPP_URL: ${{ vars.VITE_GAS_WEBAPP_URL || secrets.VITE_GAS_WEBAPP_URL || 'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec' }}
-        run: npm run build
+        run: bun run build
 
       - name: Siapkan CNAME, .nojekyll, dan fallback SPA
         run: |
