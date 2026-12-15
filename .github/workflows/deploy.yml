@@ -1,14 +1,6 @@
 # Deploy Rumah Belajar Sains Kelas 6 ke GitHub Pages
 # Domain: paketsinau.web.id
 # Repo: https://github.com/fajarhatmoko/Rumah-Belajar-Sains-Kelas-6.git
-#
-# Cara pakai:
-# 1. Letakkan file ini di: .github/workflows/deploy.yml (di repo)
-# 2. Letakkan file CNAME di: public/CNAME (isi: paketsinau.web.id)
-# 3. Push ke branch main -> GitHub Actions otomatis build & deploy
-# 4. Di GitHub: Settings > Pages > Build and deployment > Source: GitHub Actions
-# 5. Di GitHub: Settings > Pages > Custom domain: paketsinau.web.id
-# 6. Atur DNS domain ke IP GitHub Pages (lihat PANDUAN di bawah file ini)
 
 name: Deploy to GitHub Pages
 
@@ -40,16 +32,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          # Jangan aktifkan cache: npm, karena repo ini belum punya package-lock.json
 
       - name: Install dependencies
-        # WAJIB pakai --legacy-peer-deps:
-        # esbuild 0.25 di package.json bentrok dengan Vite 8 yang butuh esbuild ^0.27 / ^0.28.
-        # Tanpa flag ini, `npm install` gagal ERESOLVE dan deploy gagal.
-        # Sudah saya tes: npm install --legacy-peer-deps + npm run build BERHASIL.
         run: npm install --legacy-peer-deps
 
       - name: Build
+        env:
+          VITE_GAS_WEBAPP_URL: ${{ vars.VITE_GAS_WEBAPP_URL || secrets.VITE_GAS_WEBAPP_URL || 'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec' }}
         run: npm run build
 
       - name: Siapkan CNAME, .nojekyll, dan fallback SPA
