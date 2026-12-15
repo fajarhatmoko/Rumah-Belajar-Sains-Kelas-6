@@ -98,7 +98,7 @@ test('Question bank CRUD supports pg, mcma, kategori, editing, and image uploads
   const filePath = makeTempStorePath();
   const store = new AppStore(filePath);
 
-  // Seeded bank includes all 34 chapters + eval
+  // Seeded bank includes all 24 chapters + eval
   assert.ok(store.listQuestions(1).length >= 5);
   assert.ok(store.listQuestions('eval').length >= 6);
 

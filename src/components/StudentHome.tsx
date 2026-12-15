@@ -45,7 +45,7 @@ export function StudentHome({
             Halo, {studentName}! Ayo Semangat Belajar Sains
           </h1>
           <p className="text-sm text-sky-100 mt-2 leading-relaxed">
-            Pelajari 34 bab literasi sains kelas 6 secara bertahap dan uji pemahamanmu lewat kuis interaktif.
+            Pelajari {masterChapters.length} bab literasi sains kelas 6 secara bertahap dan uji pemahamanmu lewat kuis interaktif.
           </p>
         </div>
 
@@ -121,9 +121,11 @@ export function StudentHome({
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Daftar 34 Bab Materi</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Daftar {masterChapters.length} Bab Materi
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Pilih topik IPA kelas 6 mulai dari Rantai Makanan hingga Sumber Daya Alam.
+              Pilih topik IPA kelas 6 mulai dari Pancaindera hingga Gerhana Matahari dan Bulan.
             </p>
           </div>
           <button

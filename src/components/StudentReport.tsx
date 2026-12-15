@@ -34,7 +34,7 @@ export function StudentReport({
           Rapot Belajar Peserta Didik
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Rekapitulasi ketuntasan 34 bab, nilai kuis, serta 5 paket ujian TKAD yang telah kamu kerjakan.
+          Rekapitulasi ketuntasan {masterChapters.length} bab, nilai kuis, serta 5 paket ujian TKAD yang telah kamu kerjakan.
         </p>
       </div>
 

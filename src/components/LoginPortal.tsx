@@ -116,7 +116,7 @@ export function LoginPortal({
               Belajar Literasi Sains Lebih Terarah dan Terukur
             </h1>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 mt-3 leading-relaxed">
-              Akses 34 bab materi inti, video penjelasan, latihan kuis dengan pembahasan lengkap, serta pantauan nilai rapot yang tersinkron langsung dengan Google Sheets.
+              Akses 24 bab materi inti, video penjelasan, latihan kuis dengan pembahasan lengkap, serta pantauan nilai rapot yang tersinkron langsung dengan Google Sheets.
             </p>
 
             <div className="mt-8 space-y-4 pt-6 border-t border-slate-100 dark:border-slate-800">
@@ -148,7 +148,7 @@ export function LoginPortal({
 
           <div className="mt-8 pt-5 border-t border-slate-100 dark:border-slate-800">
             <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              34 Bab Materi · {authStatus.studentCount} Peserta ·{' '}
+              24 Bab Materi · {authStatus.studentCount} Peserta ·{' '}
               {authStatus.connected ? 'Terhubung Google Sheets' : 'Mode Cache Lokal'}
             </div>
           </div>

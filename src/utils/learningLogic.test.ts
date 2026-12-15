@@ -133,9 +133,9 @@ test('computeStudentStats computes completion percentage and average score', () 
     quizScores: { 1: 80, 2: 100 },
     xp: 180,
   };
-  const stats = computeStudentStats(p, 34);
+  const stats = computeStudentStats(p, 24);
   assert.equal(stats.doneCount, 2);
-  assert.equal(stats.pct, 6);
+  assert.equal(stats.pct, 8);
   assert.equal(stats.avgScore, 90);
   assert.equal(stats.level, 2);
 });

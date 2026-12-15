@@ -34,9 +34,38 @@ export interface TopicInfo {
   tips: string;
 }
 
+export interface ChapterImage {
+  src: string;
+  caption: string;
+}
+
+export interface ChapterSection {
+  title: string;
+  items: string[];
+}
+
+export interface ChapterTable {
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface ChapterExample {
+  title: string;
+  question: string;
+  image?: string;
+  answer: string;
+  explanation: string;
+}
+
 export interface ChapterDetail {
   concept: string;
+  subtitle?: string;
   points: string[];
+  images?: ChapterImage[];
+  sections?: ChapterSection[];
+  tables?: ChapterTable[];
+  examples?: ChapterExample[];
   caseStudy: string;
   misconception: string;
 }

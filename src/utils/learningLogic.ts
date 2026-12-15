@@ -140,28 +140,30 @@ export function computeUnlockedBadges(progress: StudentProgress): string[] {
     unlocked.add('b2');
   }
   if (
-    progress.completedChapters.includes(10) &&
     progress.completedChapters.includes(11) &&
+    progress.completedChapters.includes(12) &&
     progress.completedChapters.includes(13)
   ) {
     unlocked.add('b3');
   }
-  if (progress.completedChapters.includes(20) && progress.completedChapters.includes(27)) {
+  if (progress.completedChapters.includes(5) && progress.completedChapters.includes(6)) {
     unlocked.add('b4');
   }
-  if (progress.completedChapters.includes(31)) unlocked.add('b5');
+  if (progress.completedChapters.includes(22)) unlocked.add('b5');
   if (scores.includes(100)) unlocked.add('b6');
   if (done >= 5) unlocked.add('b7');
   if (progress.xp >= 100) unlocked.add('b8');
   if (progress.xp >= 300) unlocked.add('b19');
   if (progress.xp >= 500) unlocked.add('b9');
-  if (done === 34) unlocked.add('b10');
-  if (progress.completedChapters.includes(4)) unlocked.add('b11');
-  if (progress.completedChapters.includes(28)) unlocked.add('b12');
-  if (progress.completedChapters.includes(26)) unlocked.add('b13');
-  if (progress.completedChapters.includes(30)) unlocked.add('b14');
-  if (progress.completedChapters.includes(29)) unlocked.add('b15');
-  if (progress.completedChapters.includes(24)) unlocked.add('b16');
+  if (done === 24) unlocked.add('b10');
+  if (progress.completedChapters.includes(4) || progress.completedChapters.includes(18)) {
+    unlocked.add('b11');
+  }
+  if (progress.completedChapters.includes(19)) unlocked.add('b12');
+  if (progress.completedChapters.includes(7)) unlocked.add('b13');
+  if (progress.completedChapters.includes(5)) unlocked.add('b14');
+  if (progress.completedChapters.includes(20)) unlocked.add('b15');
+  if (progress.completedChapters.includes(21)) unlocked.add('b16');
   if (progress.evalScore !== null || getCompletedExamCount(progress) > 0) unlocked.add('b17');
   if (unlocked.size >= 10) unlocked.add('b18');
   if (done >= 10 && avg >= 90) unlocked.add('b20');
@@ -171,7 +173,7 @@ export function computeUnlockedBadges(progress: StudentProgress): string[] {
 
 export function computeStudentStats(
   progress: StudentProgress,
-  totalChapters = 34
+  totalChapters = 24
 ): StudentComputedStats {
   const doneCount = progress.completedChapters.length;
   const pct = totalChapters > 0 ? Math.round((doneCount / totalChapters) * 100) : 0;

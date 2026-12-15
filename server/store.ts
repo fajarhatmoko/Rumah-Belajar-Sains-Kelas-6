@@ -194,11 +194,11 @@ function createSeedStore(): StoreData {
         progress: {
           xp: 560,
           level: 4,
-          completedChapters: [1, 2, 3, 4, 27, 30, 31],
-          quizScores: { 1: 90, 2: 80, 3: 95, 4: 85, 27: 100, 30: 90, 31: 95 },
+          completedChapters: [1, 2, 3, 4, 19, 21, 22],
+          quizScores: { 1: 90, 2: 80, 3: 95, 4: 85, 19: 100, 21: 90, 22: 95 },
           examScores: { eval: 88 },
-          badgesUnlocked: ['b1', 'b2', 'b5', 'b6', 'b7', 'b8', 'b9', 'b11', 'b14', 'b19'],
-          lastStudiedChapter: 32,
+          badgesUnlocked: ['b1', 'b2', 'b5', 'b6', 'b7', 'b8', 'b9', 'b11', 'b12', 'b16', 'b19'],
+          lastStudiedChapter: 23,
           evalScore: 88,
           updatedAt: now,
         },
@@ -232,7 +232,7 @@ function validateQuestionPayload(
 ): { ok: true; normalized: Omit<QuizQuestion, 'id' | 'isCustom'> } | { ok: false; error: string } {
   const { chapterId, type, indicator, cognitive, question, imageUrl, explanation } = input;
 
-  if (!isExamTarget(chapterId) && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+  if (!isExamTarget(chapterId) && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 24)) {
     return { ok: false, error: 'Target bab tidak valid.' };
   }
   if (type !== 'pg' && type !== 'mcma' && type !== 'kategori') {
@@ -540,7 +540,7 @@ export class AppStore {
   updateStudentLastChapter(studentId: string, chapterId: number): StudentProgress | null {
     const student = this.data.students.find((s) => s.id === studentId);
     if (!student) return null;
-    if (Number.isInteger(chapterId) && chapterId >= 1 && chapterId <= 34) {
+    if (Number.isInteger(chapterId) && chapterId >= 1 && chapterId <= 24) {
       student.progress.lastStudiedChapter = chapterId;
       student.progress.updatedAt = new Date().toISOString();
       this.persist();

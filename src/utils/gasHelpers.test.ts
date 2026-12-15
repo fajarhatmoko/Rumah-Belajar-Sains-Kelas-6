@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ensureUniqueQuizResultIds,
   mergeQuestionBank,
   normalizeChapterTarget,
   normalizeGasAdmin,
@@ -133,8 +134,8 @@ test('normalizeGasQuestion parses PG, MCMA, and Kategori from sheet rows', () =>
 
   assert.equal(normalizeChapterTarget('eval_p1'), 'eval_p1');
   assert.equal(normalizeChapterTarget('EVAL_PROV'), 'eval_prov');
-  assert.equal(normalizeChapterTarget('34'), 34);
-  assert.equal(normalizeChapterTarget('35'), null);
+  assert.equal(normalizeChapterTarget('24'), 24);
+  assert.equal(normalizeChapterTarget('25'), null);
 
   const provQ = normalizeGasQuestion({
     question_id: 'tkad_prov_1',
@@ -274,45 +275,35 @@ test('officialSlemanEvaluasiQuestions contains 30 Paket 4 TKAD questions with va
   assert.equal(withImages, 21);
 });
 
-test('all 34 chapters have unique valid YouTube IDs matching the updated dataset and detailed content', () => {
+test('all 24 chapters have unique valid YouTube IDs, detailed content, and valid on-disk diagrams', () => {
   const expectedYoutubeIds: Record<number, string> = {
-    1: 'Ibv6duDhWeU',
-    2: '-oL3m-BkMC4',
-    3: 'nB7HNBsJNFc',
-    4: 'HoiWcywfRHg',
-    5: 'SMS416WHYPc',
-    6: 'P7Q9qst71Fc',
-    7: 'bcLnAeYPynw',
-    8: 'UZzqoJF8K-k',
-    9: 'GfuDWkt88bc',
-    10: 'AKW3Zen8DD4',
-    11: '8gvvB9POcVQ',
-    12: '3HRDOa8jomA',
+    1: 'PrH5Uwy6IDc',
+    2: 'P7Q9qst71Fc',
+    3: 'SMS416WHYPc',
+    4: 'lYznomaVWNc',
+    5: 'b2zRk9xGapo',
+    6: 'nuH1lNBXLRw',
+    7: '-whzxEfRcmQ',
+    8: 'bcLnAeYPynw',
+    9: 'UZzqoJF8K-k',
+    10: 'GfuDWkt88bc',
+    11: 'AKW3Zen8DD4',
+    12: '8gvvB9POcVQ',
     13: '_vMIvibgEcg',
-    14: 'PrH5Uwy6IDc',
-    15: 'SMN-d94RWtQ',
-    16: 'QkO5IR8swNg',
-    17: '2WLDLdR69Vc',
-    18: 'LNKMtlCuOvU',
-    19: 'b2zRk9xGapo',
-    20: 'DW3_nPSv1fs',
-    21: 'AyTk5L6Usqw',
-    22: 'aGCoygjCSGY',
-    23: '-whzxEfRcmQ',
-    24: 'icW71M07P30',
-    25: 'nuH1lNBXLRw',
-    26: 'mgKTvx7jmQ4',
-    27: 'pNZRNH9lyOk',
-    28: 'sIEIxvbqxHM',
-    29: 'zTehAP1I_uQ',
-    30: 'vZaxn6w0cQk',
-    31: 'wAr5DARC6rc',
-    32: '9awMyKdSnko',
-    33: '4VeDjYu87SQ',
-    34: 'lYznomaVWNc',
+    14: '3HRDOa8jomA',
+    15: 'Ibv6duDhWeU',
+    16: '-oL3m-BkMC4',
+    17: 'nB7HNBsJNFc',
+    18: 'HoiWcywfRHg',
+    19: 'sIEIxvbqxHM',
+    20: 'zTehAP1I_uQ',
+    21: 'icW71M07P30',
+    22: 'wAr5DARC6rc',
+    23: '4VeDjYu87SQ',
+    24: '9awMyKdSnko',
   };
 
-  assert.equal(masterChapters.length, 34);
+  assert.equal(masterChapters.length, 24);
   const seenIds = new Set<string>();
 
   for (const ch of masterChapters) {
@@ -329,9 +320,25 @@ test('all 34 chapters have unique valid YouTube IDs matching the updated dataset
     assert.ok(detail.points.length >= 2, `Missing key points for chapter ${ch.id}`);
     assert.ok(detail.caseStudy.length > 20, `Missing caseStudy for chapter ${ch.id}`);
     assert.ok(detail.misconception.length > 20, `Missing misconception for chapter ${ch.id}`);
+
+    for (const img of detail.images ?? []) {
+      assert.equal(sanitizeImageUrl(img.src), img.src, `Invalid detail image src on Bab ${ch.id}`);
+      const diskPath = path.join(process.cwd(), 'public', img.src.replace(/^\/+/, ''));
+      assert.ok(fs.existsSync(diskPath), `Missing detail image on disk: ${diskPath}`);
+      assert.ok(fs.statSync(diskPath).size > 500, `Empty/corrupt detail image: ${diskPath}`);
+    }
+
+    for (const ex of detail.examples ?? []) {
+      if (ex.image) {
+        assert.equal(sanitizeImageUrl(ex.image), ex.image, `Invalid example image on Bab ${ch.id}`);
+        const diskPath = path.join(process.cwd(), 'public', ex.image.replace(/^\/+/, ''));
+        assert.ok(fs.existsSync(diskPath), `Missing example image on disk: ${diskPath}`);
+        assert.ok(fs.statSync(diskPath).size > 500, `Empty/corrupt example image: ${diskPath}`);
+      }
+    }
   }
 
-  assert.equal(seenIds.size, 34);
+  assert.equal(seenIds.size, 24);
 });
 
 test('all five TKAD exam packages each provide 30 valid questions and every diagram exists on disk', () => {
@@ -373,14 +380,14 @@ test('all five TKAD exam packages each provide 30 valid questions and every diag
   assert.equal(seenExamIds.size, 150);
 });
 
-test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and buildInitialQuestionBank returns 490 questions', () => {
+test('all 24 chapters provide 10 unique Grade 6 HOTS questions (240 total) and buildInitialQuestionBank returns 390 questions', () => {
   const fullBank = buildInitialQuestionBank();
-  assert.equal(fullBank.length, 490);
+  assert.equal(fullBank.length, 390);
 
   const evalQuestions = fullBank.filter((q) => typeof q.chapterId === 'string');
   const chapterQuestions = fullBank.filter((q) => typeof q.chapterId === 'number');
   assert.equal(evalQuestions.length, 150);
-  assert.equal(chapterQuestions.length, 340);
+  assert.equal(chapterQuestions.length, 240);
 
   const uniquePrompts = new Set<string>();
   const uniqueIds = new Set<string>();
@@ -392,78 +399,90 @@ test('all 34 chapters provide 10 unique Grade 6 HOTS questions (340 total) and b
     qs.forEach((q, idx) => {
       assert.equal(q.chapterId, ch.id);
       assert.equal(q.id, `q_${ch.id}_${idx + 1}`);
-      assert.equal(q.type, 'pg');
       assert.ok(q.indicator.trim().length > 0, `Empty indicator on ${q.id}`);
       assert.match(q.cognitive, /^C[456]\s/, `Expected HOTS cognitive tag on ${q.id}: ${q.cognitive}`);
       assert.ok(!q.question.startsWith(`[${ch.title}]`), `Fallback bracket prefix found on ${q.id}`);
       assert.ok(q.question.length > 20, `Prompt too short on ${q.id}`);
-      assert.ok(Array.isArray(q.options) && q.options.length === 4, `Expected 4 options on ${q.id}`);
-      assert.ok(typeof q.key === 'number' && q.key >= 0 && q.key < 4, `Invalid key on ${q.id}`);
       assert.ok(q.explanation.length > 15, `Explanation too short on ${q.id}`);
+
+      if (q.imageUrl) {
+        assert.equal(sanitizeImageUrl(q.imageUrl), q.imageUrl, `Invalid imageUrl on ${q.id}`);
+        const diskPath = path.join(process.cwd(), 'public', q.imageUrl.replace(/^\/+/, ''));
+        assert.ok(fs.existsSync(diskPath), `Missing image asset for ${q.id}: ${diskPath}`);
+        assert.ok(fs.statSync(diskPath).size > 500, `Empty/corrupt image asset for ${q.id}: ${diskPath}`);
+      }
+
+      if (q.type === 'pg') {
+        assert.ok(Array.isArray(q.options) && q.options.length === 4, `Expected 4 PG options on ${q.id}`);
+        assert.ok(typeof q.key === 'number' && q.key >= 0 && q.key < 4, `Invalid PG key on ${q.id}`);
+      } else if (q.type === 'mcma') {
+        assert.ok(Array.isArray(q.options) && q.options.length >= 3, `Expected >=3 MCMA options on ${q.id}`);
+        assert.ok(
+          Array.isArray(q.keys) &&
+            q.keys.length >= 2 &&
+            q.keys.every((k) => Number.isInteger(k) && k >= 0 && k < (q.options?.length ?? 0)),
+          `Invalid MCMA keys on ${q.id}`
+        );
+      } else {
+        assert.equal(q.type, 'kategori');
+        assert.ok(Array.isArray(q.categories) && q.categories.length === 2, `Expected 2 categories on ${q.id}`);
+        assert.ok(Array.isArray(q.statements) && q.statements.length === 3, `Expected 3 statements on ${q.id}`);
+      }
 
       uniquePrompts.add(q.question.trim());
       uniqueIds.add(q.id);
     });
   }
 
-  assert.equal(uniqueIds.size, 340);
-  assert.equal(uniquePrompts.size, 340);
+  assert.equal(uniqueIds.size, 240);
+  assert.equal(uniquePrompts.size, 240);
 
-  // Spot-check key chapters from dataset and Bab 3-7
-  const bab1 = generateQuestionsForChapter(1, 'Rantai Makanan');
-  assert.match(bab1[0].question, /fitoplankton, zooplankton/i);
+  // Spot-check updated chapters aligned to Rangkuman TKA IPAS 2026/2027 PDF
+  const bab1 = generateQuestionsForChapter(1, 'Bentuk dan Fungsi Pancaindera');
+  assert.match(bab1[0].question, /penampang telinga/i);
+  assert.equal(bab1[1].type, 'mcma');
 
-  const bab3 = generateQuestionsForChapter(3, 'Adaptasi Makhluk Hidup');
-  assert.match(bab3[0].question, /Kaktus dan tanaman mawar/i);
-  assert.match(bab3[1].question, /teratai/i);
-  assert.match(bab3[2].question, /kantong semar/i);
-  assert.match(bab3[9].question, /Walang sangit|bunga bangkai/i);
+  const bab3 = generateQuestionsForChapter(3, 'Bagian Tubuh Hewan & Manfaat SDA');
+  assert.match(bab3[0].question, /Bambu.*Lidah buaya.*Sapi.*Singkong/i);
 
-  const bab4 = generateQuestionsForChapter(4, 'Pelestarian Lingkungan');
-  assert.match(bab4[0].question, /Abrasi pantai/i);
+  const bab5 = generateQuestionsForChapter(5, 'Proses Perubahan Wujud Zat');
+  assert.match(bab5[0].question, /gula merah/i);
 
-  const bab5 = generateQuestionsForChapter(5, 'Fungsi Tubuh Hewan');
-  assert.match(bab5[0].question, /seledri/i);
-  assert.match(bab5[2].question, /gurat sisi/i);
-  assert.match(bab5[5].question, /Mahkota bunga/i);
+  const bab13 = generateQuestionsForChapter(13, 'Peredaran Darah pada Manusia');
+  assert.match(bab13[0].question, /Dayu/i);
+  assert.match(bab13[2].question, /1–10/);
 
-  const bab6 = generateQuestionsForChapter(6, 'Daur Hidup Hewan');
-  assert.match(bab6[0].question, /Amelia mengelompokkan hewan di sawah/i);
-  assert.match(bab6[4].question, /nimfa.*larva/i);
+  const bab16 = generateQuestionsForChapter(16, 'Simbiosis');
+  assert.match(bab16[2].question, /alelopati|amensalisme|gulma/i);
 
-  const bab7 = generateQuestionsForChapter(7, 'Alat Gerak & Fungsinya');
-  assert.match(bab7[0].question, /Rangka manusia tersusun atas berbagai jenis tulang/i);
-  assert.match(bab7[2].question, /ibu jari/i);
+  const bab20 = generateQuestionsForChapter(20, 'Percobaan Bunyi');
+  assert.equal(bab20[0].key, 1);
+  assert.match(bab20[2].question, /MENIUP.*memukul/i);
 
-  const bab8 = generateQuestionsForChapter(8, 'Sistem Sendi');
-  assert.match(bab8[0].question, /sendi/i);
-  assert.match(bab8[4].question, /sinartrosis|tengkorak/i);
+  const bab22 = generateQuestionsForChapter(22, 'Planet dalam Tata Surya');
+  assert.match(bab22[0].question, /timur ke barat|bintang kejora/i);
 
-  const bab9 = generateQuestionsForChapter(9, 'Sistem Otot');
-  assert.match(bab9[0].question, /jaringan otot/i);
-  assert.match(bab9[2].question, /bisep|barbel/i);
-
-  const bab10 = generateQuestionsForChapter(10, 'Sistem Pernapasan');
-  assert.match(bab10[0].question, /paru-paru|oksigen/i);
-  assert.match(bab10[5].question, /udara pernapasan/i);
-
-  const bab30 = generateQuestionsForChapter(30, 'Siklus Air');
-  assert.equal(bab30[8].key, 0);
-  assert.match(bab30[8].options?.[0] ?? '', /cuaca menjadi lebih ekstrem/i);
-
-  const bab31 = generateQuestionsForChapter(31, 'Tata Surya');
-  assert.match(bab31[0].question, /Bu Dina membagikan kartu ciri-ciri planet/i);
-
-  const bab34 = generateQuestionsForChapter(34, 'Sumber Daya Alam');
-  assert.match(bab34[0].question, /rosela/i);
-  assert.match(bab34[9].question, /generasi mendatang/i);
+  const bab24 = generateQuestionsForChapter(24, 'Gerhana Matahari dan Bulan');
+  assert.equal(bab24[1].key, 2);
 
   // Verify legacy [Chapter] fallback rows in sheet do not override real HOTS defaults
   const mergedWithLegacy = mergeQuestionBank(
     [bab3[0]],
-    [{ ...bab3[0], question: '[Adaptasi Makhluk Hidup] Soal lama', isCustom: true }],
+    [{ ...bab3[0], question: '[Bagian Tubuh Hewan & Manfaat SDA] Soal lama', isCustom: true }],
     []
   );
   assert.equal(mergedWithLegacy[0].question, bab3[0].question);
+});
+
+test('normalizeGasQuizResult and ensureUniqueQuizResultIds prevent duplicate keys on missing or colliding sheet IDs', () => {
+  const rowA = normalizeGasQuizResult({ student_id: 'STU_3a9e2ac1', chapter_id: 3, score: 80 }, 0);
+  const rowB = normalizeGasQuizResult({ student_id: 'STU_3a9e2ac1', chapter_id: 3, score: 90 }, 1);
+  assert.notEqual(rowA.id, rowB.id);
+
+  const colliding = ensureUniqueQuizResultIds([
+    { ...rowA, id: 'STU_3a9e2ac1_3_' },
+    { ...rowB, id: 'STU_3a9e2ac1_3_' },
+  ]);
+  assert.equal(new Set(colliding.map((r) => r.id)).size, 2);
 });
 

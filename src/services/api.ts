@@ -17,6 +17,7 @@ import type {
 import {
   createEmptyProgress,
   DEFAULT_APP_SETTINGS,
+  ensureUniqueQuizResultIds,
   mergeQuestionBank,
   normalizeGasAdmin,
   normalizeGasQuestion,
@@ -39,7 +40,7 @@ export const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec';
 
 const GAS_URL_OVERRIDE_KEY = 'rbs_gas_url_override';
-const GAS_CACHE_KEY = 'rbs_gas_cache_v5';
+const GAS_CACHE_KEY = 'rbs_gas_cache_v6';
 
 export interface QuestionPayload {
   id?: string;
@@ -146,7 +147,9 @@ export function readCachedGasData(): GasAllData | null {
     return {
       admins: Array.isArray(parsed.admins) ? parsed.admins : [],
       students: parsed.students,
-      quizResults: Array.isArray(parsed.quizResults) ? parsed.quizResults : [],
+      quizResults: Array.isArray(parsed.quizResults)
+        ? ensureUniqueQuizResultIds(parsed.quizResults)
+        : [],
       questions: parsed.questions,
       settings: normalizeGasSettings(parsed.settings),
       syncedAt: typeof parsed.syncedAt === 'string' ? parsed.syncedAt : new Date().toISOString(),
@@ -297,7 +300,9 @@ export const api = {
       const settings = normalizeGasSettings(raw.settings);
       const admins = Array.isArray(raw.admins) ? raw.admins.map(normalizeGasAdmin) : [];
       const quizResults = Array.isArray(raw.quizResults)
-        ? raw.quizResults.map(normalizeGasQuizResult)
+        ? ensureUniqueQuizResultIds(
+            raw.quizResults.map((row, idx) => normalizeGasQuizResult(row, idx))
+          )
         : [];
       const students = Array.isArray(raw.students) ? raw.students.map(normalizeGasStudent) : [];
 

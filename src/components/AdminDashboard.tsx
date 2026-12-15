@@ -50,6 +50,7 @@ import {
   getEffectiveExamScores,
   isExamTarget,
 } from '../utils/learningLogic';
+import { AdminAnalyticsCharts } from './AdminAnalyticsCharts';
 import { QuestionEditorModal } from './QuestionEditorModal';
 import { TopBar, type NavItem } from './TopBar';
 
@@ -705,6 +706,14 @@ export function AdminDashboard({
                   </div>
                 </div>
 
+                {/* Recharts Analytics Charts */}
+                <AdminAnalyticsCharts
+                  students={students}
+                  quizResults={quizResults}
+                  passingScore={settings.passingScore}
+                  theme={theme}
+                />
+
                 {/* Recent Student Performance Table */}
                 <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                   <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
@@ -749,13 +758,13 @@ export function AdminDashboard({
                           {[...students]
                             .sort((a, b) => b.progress.xp - a.progress.xp)
                             .slice(0, 10)
-                            .map((stu) => {
+                            .map((stu, idx) => {
                               const st = computeStudentStats(stu.progress, masterChapters.length);
                               const bestExam = getBestExamScore(stu.progress);
                               const examCount = getCompletedExamCount(stu.progress);
                               return (
                                 <tr
-                                  key={stu.id}
+                                  key={`${stu.id || stu.username}_${idx}`}
                                   className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                                 >
                                   <td className="py-3 px-6 font-semibold text-slate-900 dark:text-white">
@@ -809,8 +818,8 @@ export function AdminDashboard({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                          {quizResults.slice(0, 10).map((res) => (
-                            <tr key={res.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                          {quizResults.slice(0, 10).map((res, idx) => (
+                            <tr key={`${res.id}_${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                               <td className="py-3 px-6">
                                 <div className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">
                                   {res.studentName || res.username}
@@ -924,12 +933,12 @@ export function AdminDashboard({
                     <>
                       {/* Mobile Card View */}
                       <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                        {filteredStudents.map((stu) => {
+                        {filteredStudents.map((stu, idx) => {
                           const st = computeStudentStats(stu.progress, masterChapters.length);
                           const isConfirmingDel = confirmDeleteStudentId === stu.id;
 
                           return (
-                            <div key={stu.id} className="p-4 space-y-3">
+                            <div key={`${stu.id || stu.username}_m_${idx}`} className="p-4 space-y-3">
                               <div className="flex items-start justify-between gap-2">
                                 <div>
                                   <div className="font-semibold text-sm text-slate-900 dark:text-white">
@@ -944,7 +953,7 @@ export function AdminDashboard({
                                     Nilai {st.avgScore}
                                   </div>
                                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                                    {st.doneCount}/34 Bab · {stu.progress.xp} XP
+                                    {st.doneCount}/{masterChapters.length} Bab · {stu.progress.xp} XP
                                   </div>
                                 </div>
                               </div>
@@ -1037,13 +1046,13 @@ export function AdminDashboard({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                            {filteredStudents.map((stu) => {
+                            {filteredStudents.map((stu, idx) => {
                               const st = computeStudentStats(stu.progress, masterChapters.length);
                               const isConfirmingDel = confirmDeleteStudentId === stu.id;
 
                               return (
                                 <tr
-                                  key={stu.id}
+                                  key={`${stu.id || stu.username}_d_${idx}`}
                                   className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                                 >
                                   <td className="py-3 px-5">
@@ -1058,7 +1067,7 @@ export function AdminDashboard({
                                     {stu.kelas}
                                   </td>
                                   <td className="py-3 px-3 text-right font-mono-nums text-xs text-slate-700 dark:text-slate-200">
-                                    {st.doneCount}/34
+                                    {st.doneCount}/{masterChapters.length}
                                   </td>
                                   <td className="py-3 px-3 text-right font-mono-nums text-xs text-slate-700 dark:text-slate-200">
                                     {stu.progress.xp}

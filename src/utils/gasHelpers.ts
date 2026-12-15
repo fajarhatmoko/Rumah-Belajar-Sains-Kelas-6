@@ -21,12 +21,12 @@ export function normalizeChapterTarget(raw: unknown): ChapterTarget | null {
       return normalized;
     }
     const num = Number(normalized);
-    if (Number.isInteger(num) && num >= 1 && num <= 34) {
+    if (Number.isInteger(num) && num >= 1 && num <= 24) {
       return num;
     }
     return null;
   }
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 34) {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 24) {
     return raw;
   }
   return null;
@@ -34,7 +34,7 @@ export function normalizeChapterTarget(raw: unknown): ChapterTarget | null {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   schoolName: 'Rumah Belajar Sains Kelas 6',
-  academicYear: '2025/2026',
+  academicYear: '2026/2027',
   passingScore: 70,
   allowStudentRegistration: true,
   deletedQuestionIds: [],
@@ -172,14 +172,24 @@ export function stripDataUrlBase64(dataUrl: string): { base64: string; mimeType:
   };
 }
 
+function firstNonEmptyString(...values: unknown[]): string {
+  for (const val of values) {
+    if (val === null || val === undefined) continue;
+    const str = String(val).trim();
+    if (str) return str;
+  }
+  return '';
+}
+
 export function normalizeGasAdmin(raw: Record<string, unknown>): AdminAccount {
+  const username = firstNonEmptyString(raw.username).toLowerCase();
   return {
-    id: String(raw.admin_id ?? raw.id ?? ''),
-    username: String(raw.username ?? '').trim().toLowerCase(),
-    name: String(raw.nama_lengkap ?? raw.name ?? raw.username ?? 'Admin').trim(),
-    role: String(raw.role ?? 'admin').trim() || 'admin',
-    createdAt: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
-    lastLogin: String(raw.last_login ?? raw.lastLogin ?? ''),
+    id: firstNonEmptyString(raw.admin_id, raw.id, username, 'adm'),
+    username,
+    name: firstNonEmptyString(raw.nama_lengkap, raw.name, raw.username, 'Admin'),
+    role: firstNonEmptyString(raw.role, 'admin'),
+    createdAt: firstNonEmptyString(raw.created_at, raw.createdAt) || new Date().toISOString(),
+    lastLogin: firstNonEmptyString(raw.last_login, raw.lastLogin),
   };
 }
 
@@ -187,7 +197,7 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
   const rawProgress = safeJsonParse<Partial<StudentProgress>>(raw.progress, {});
   const completedFromRow = parseNumberList(raw.bab_selesai ?? raw.completedChapters);
   const completedFromProgress = Array.isArray(rawProgress.completedChapters)
-    ? rawProgress.completedChapters.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 34)
+    ? rawProgress.completedChapters.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 24)
     : [];
   const completedChapters = Array.from(
     new Set(completedFromProgress.length > 0 ? completedFromProgress : completedFromRow)
@@ -205,7 +215,7 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
   Object.entries(rawScores).forEach(([k, v]) => {
     const chId = Number(k);
     const sc = Number(v);
-    if (Number.isInteger(chId) && chId >= 1 && chId <= 34 && Number.isFinite(sc)) {
+    if (Number.isInteger(chId) && chId >= 1 && chId <= 24 && Number.isFinite(sc)) {
       quizScores[chId] = Math.max(0, Math.min(100, Math.round(sc)));
     }
   });
@@ -240,7 +250,7 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
 
   const lastChapterRaw = Number(rawProgress.lastStudiedChapter ?? raw.last_studied_chapter ?? 1);
   const lastStudiedChapter =
-    Number.isInteger(lastChapterRaw) && lastChapterRaw >= 1 && lastChapterRaw <= 34
+    Number.isInteger(lastChapterRaw) && lastChapterRaw >= 1 && lastChapterRaw <= 24
       ? lastChapterRaw
       : 1;
 
@@ -265,13 +275,15 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
       ? Boolean(raw.hasPassword)
       : Boolean(String(raw.password ?? raw.pin ?? raw.password_hash ?? '').trim() || raw.student_id || raw.id);
 
+  const username = firstNonEmptyString(raw.username, raw.nis, raw.student_id).toLowerCase();
+
   return {
-    id: String(raw.student_id ?? raw.id ?? ''),
-    name: String(raw.nama_lengkap ?? raw.name ?? '').trim(),
-    username: String(raw.username ?? raw.nis ?? raw.student_id ?? '').trim().toLowerCase(),
-    kelas: String(raw.kelas ?? '6A').trim().toUpperCase() || '6A',
+    id: firstNonEmptyString(raw.student_id, raw.id, username, 'stu'),
+    name: firstNonEmptyString(raw.nama_lengkap, raw.name),
+    username,
+    kelas: firstNonEmptyString(raw.kelas, '6A').toUpperCase(),
     hasPassword,
-    createdAt: String(raw.created_at ?? raw.createdAt ?? new Date().toISOString()),
+    createdAt: firstNonEmptyString(raw.created_at, raw.createdAt) || new Date().toISOString(),
     progress: baseProgress,
   };
 }
@@ -370,27 +382,53 @@ export function normalizeGasQuestion(raw: Record<string, unknown>): QuizQuestion
   };
 }
 
-export function normalizeGasQuizResult(raw: Record<string, unknown>): QuizResultRecord {
+export function normalizeGasQuizResult(
+  raw: Record<string, unknown>,
+  rowIndex?: number
+): QuizResultRecord {
   const rawChapter = raw.chapter_id ?? raw.chapterId;
   const chapterId: ChapterTarget = normalizeChapterTarget(rawChapter) ?? 1;
   const details = safeJsonParse<QuizAnswerDetail[]>(raw.details ?? raw.detail_jawaban, []);
   const defaultTitle = isExamTarget(chapterId) ? EXAM_PACKAGE_MAP[chapterId].title : `Bab ${chapterId}`;
+  const rawTimestamp = firstNonEmptyString(raw.submitted_at, raw.submittedAt, raw.timestamp);
+  const submittedAt = rawTimestamp || new Date().toISOString();
+  const explicitId = firstNonEmptyString(raw.result_id, raw.id);
+  const studentKey = firstNonEmptyString(raw.student_id, raw.studentId, raw.username, 'stu');
+  const fallbackId = `${studentKey}_${chapterId}_${rawTimestamp || 'row'}${
+    rowIndex !== undefined ? `_${rowIndex}` : ''
+  }`;
 
   return {
-    id: String(raw.result_id ?? raw.id ?? `${raw.student_id ?? 'stu'}_${chapterId}_${raw.submitted_at ?? ''}`),
-    studentId: String(raw.student_id ?? raw.studentId ?? ''),
-    studentName: String(raw.nama_lengkap ?? raw.studentName ?? raw.username ?? ''),
-    username: String(raw.username ?? ''),
-    kelas: String(raw.kelas ?? ''),
+    id: explicitId || fallbackId,
+    studentId: firstNonEmptyString(raw.student_id, raw.studentId),
+    studentName: firstNonEmptyString(raw.nama_lengkap, raw.studentName, raw.username),
+    username: firstNonEmptyString(raw.username),
+    kelas: firstNonEmptyString(raw.kelas),
     chapterId,
-    chapterTitle: String(raw.chapter_title ?? raw.chapterTitle ?? defaultTitle),
+    chapterTitle: firstNonEmptyString(raw.chapter_title, raw.chapterTitle, defaultTitle),
     score: Number(raw.score ?? raw.nilai ?? 0) || 0,
     correctCount: Number(raw.correct_count ?? raw.correctCount ?? 0) || 0,
     wrongCount: Number(raw.wrong_count ?? raw.wrongCount ?? 0) || 0,
     totalQuestions: Number(raw.total_questions ?? raw.totalQuestions ?? 0) || 0,
     details: Array.isArray(details) ? details : [],
-    submittedAt: String(raw.submitted_at ?? raw.submittedAt ?? raw.timestamp ?? new Date().toISOString()),
+    submittedAt,
   };
+}
+
+export function ensureUniqueQuizResultIds(records: QuizResultRecord[]): QuizResultRecord[] {
+  const seen = new Map<string, number>();
+  return records.map((rec, idx) => {
+    const baseId = rec.id.trim() || `${rec.studentId || rec.username || 'stu'}_${rec.chapterId}_${idx}`;
+    const count = seen.get(baseId) ?? 0;
+    seen.set(baseId, count + 1);
+    if (count === 0 && baseId === rec.id) {
+      return rec;
+    }
+    return {
+      ...rec,
+      id: count === 0 ? baseId : `${baseId}_${count}`,
+    };
+  });
 }
 
 export function normalizeGasSettings(raw: unknown): AppSettings {

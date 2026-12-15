@@ -276,7 +276,7 @@ export function QuestionEditorModal({
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Materi per Bab (34 Bab)">
+                <optgroup label={`Materi per Bab (${masterChapters.length} Bab)`}>
                   {masterChapters.map((ch) => (
                     <option key={ch.id} value={String(ch.id)}>
                       Bab {ch.id}: {ch.title}

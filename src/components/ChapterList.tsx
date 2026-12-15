@@ -31,7 +31,7 @@ export function ChapterList({ progress, onStudyChapter, onStartQuiz }: ChapterLi
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            Daftar 34 Bab Materi Sains
+            Daftar {masterChapters.length} Bab Materi Sains
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Pilih bab untuk membaca rangkuman materi atau langsung kerjakan kuis latihan.
