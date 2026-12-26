@@ -21,12 +21,14 @@ import {
   type ScoreBucket,
   type ScoreDistributionSource,
 } from '../utils/adminAnalytics';
+import { getAvailableSchools, isSameSchool } from '../utils/multiSchool';
 
 interface AdminAnalyticsChartsProps {
   students: StudentSummary[];
   quizResults: QuizResultRecord[];
   passingScore: number;
   theme: 'light' | 'dark';
+  showSchoolFilter?: boolean;
 }
 
 interface GraduationTooltipProps {
@@ -73,11 +75,42 @@ export function AdminAnalyticsCharts({
   quizResults,
   passingScore,
   theme,
+  showSchoolFilter = false,
 }: AdminAnalyticsChartsProps) {
+  const [selectedSchool, setSelectedSchool] = useState<string>('all');
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [scoreSource, setScoreSource] = useState<ScoreDistributionSource>('student_avg');
 
-  const availableClasses = useMemo(() => getAvailableClasses(students), [students]);
+  const availableSchools = useMemo(() => getAvailableSchools(students), [students]);
+
+  const effectiveSchool =
+    showSchoolFilter &&
+    selectedSchool !== 'all' &&
+    availableSchools.some((sch) => isSameSchool(sch, selectedSchool))
+      ? selectedSchool
+      : 'all';
+
+  const schoolScopedStudents = useMemo(() => {
+    if (!showSchoolFilter || effectiveSchool === 'all') return students;
+    return students.filter((s) => isSameSchool(s.schoolName, effectiveSchool));
+  }, [students, showSchoolFilter, effectiveSchool]);
+
+  const schoolScopedResults = useMemo(() => {
+    if (!showSchoolFilter || effectiveSchool === 'all') return quizResults;
+    const allowedIds = new Set(schoolScopedStudents.map((s) => s.id));
+    const allowedUsernames = new Set(schoolScopedStudents.map((s) => s.username.toLowerCase()));
+    return quizResults.filter(
+      (qr) =>
+        isSameSchool(qr.schoolName, effectiveSchool) ||
+        allowedIds.has(qr.studentId) ||
+        allowedUsernames.has(qr.username.toLowerCase())
+    );
+  }, [quizResults, schoolScopedStudents, showSchoolFilter, effectiveSchool]);
+
+  const availableClasses = useMemo(
+    () => getAvailableClasses(schoolScopedStudents),
+    [schoolScopedStudents]
+  );
 
   const effectiveClass =
     selectedClass !== 'all' && !availableClasses.includes(selectedClass)
@@ -85,20 +118,20 @@ export function AdminAnalyticsCharts({
       : selectedClass;
 
   const graduation = useMemo(
-    () => computeGraduationStats(students, passingScore, effectiveClass),
-    [students, passingScore, effectiveClass]
+    () => computeGraduationStats(schoolScopedStudents, passingScore, effectiveClass),
+    [schoolScopedStudents, passingScore, effectiveClass]
   );
 
   const distribution = useMemo(
     () =>
       computeScoreDistribution(
-        students,
-        quizResults,
+        schoolScopedStudents,
+        schoolScopedResults,
         passingScore,
         effectiveClass,
         scoreSource
       ),
-    [students, quizResults, passingScore, effectiveClass, scoreSource]
+    [schoolScopedStudents, schoolScopedResults, passingScore, effectiveClass, scoreSource]
   );
 
   const isDark = theme === 'dark';
@@ -118,7 +151,7 @@ export function AdminAnalyticsCharts({
       aria-label="Visualisasi Statistik Kelulusan dan Sebaran Nilai"
       className="space-y-4"
     >
-      {/* Section Header & Class Scope Filter */}
+      {/* Section Header & School / Class Scope Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
@@ -126,35 +159,62 @@ export function AdminAnalyticsCharts({
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             Standar KKM {passingScore} ·{' '}
+            {effectiveSchool === 'all' ? 'Semua sekolah' : effectiveSchool} ·{' '}
             {effectiveClass === 'all'
               ? `Semua kelas (${graduation.totalStudents} siswa)`
               : `Kelas ${effectiveClass} (${graduation.totalStudents} siswa)`}
           </p>
         </div>
 
-        {availableClasses.length > 0 && (
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="analytics-class-filter"
-              className="text-xs font-semibold text-slate-600 dark:text-slate-300"
-            >
-              Filter Kelas:
-            </label>
-            <select
-              id="analytics-class-filter"
-              value={effectiveClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            >
-              <option value="all">Semua Kelas</option>
-              {availableClasses.map((kelas) => (
-                <option key={kelas} value={kelas}>
-                  Kelas {kelas}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {showSchoolFilter && availableSchools.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="analytics-school-filter"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Sekolah:
+              </label>
+              <select
+                id="analytics-school-filter"
+                value={effectiveSchool}
+                onChange={(e) => setSelectedSchool(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-[200px]"
+              >
+                <option value="all">Semua Sekolah</option>
+                {availableSchools.map((sch) => (
+                  <option key={sch} value={sch}>
+                    {sch}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {availableClasses.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="analytics-class-filter"
+                className="text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Kelas:
+              </label>
+              <select
+                id="analytics-class-filter"
+                value={effectiveClass}
+                onChange={(e) => setSelectedClass(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="all">Semua Kelas</option>
+                {availableClasses.map((kelas) => (
+                  <option key={kelas} value={kelas}>
+                    Kelas {kelas}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Charts Grid */}

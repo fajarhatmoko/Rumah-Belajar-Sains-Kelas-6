@@ -69,13 +69,26 @@ test('normalizeGasAdmin and normalizeGasStudent parse Google Sheets row schemas'
   });
   assert.equal(admin.id, 'ADM-001');
   assert.equal(admin.name, 'Administrator Utama');
-  assert.equal(admin.role, 'superadmin');
+  assert.equal(admin.role, 'admin_master');
+
+  const teacher = normalizeGasAdmin(
+    {
+      admin_id: 'ADM-002',
+      username: 'guru.sleman',
+      nama_lengkap: 'Ibu Sari',
+      role: 'guru',
+    },
+    { 'guru.sleman': 'SDN 1 Sleman' }
+  );
+  assert.equal(teacher.role, 'guru');
+  assert.equal(teacher.schoolName, 'SDN 1 Sleman');
 
   const student = normalizeGasStudent({
     student_id: 'STU-001',
     username: 'alya.6a',
     nama_lengkap: 'Alya Putri',
     kelas: '6a',
+    nama_sekolah: 'SDN 1 Sleman',
     total_poin: 240,
     bab_selesai: '[1,2]',
     badges: '["b1"]',
@@ -86,10 +99,24 @@ test('normalizeGasAdmin and normalizeGasStudent parse Google Sheets row schemas'
       badgesUnlocked: ['b1'],
       lastStudiedChapter: 3,
       evalScore: null,
+      schoolHistory: [
+        {
+          id: 'log_1',
+          studentId: 'STU-001',
+          studentName: 'Alya Putri',
+          username: 'alya.6a',
+          previousSchool: 'SDN 2 Mlati',
+          newSchool: 'SDN 1 Sleman',
+          changedAt: '2026-11-29T10:00:00Z',
+          changedBy: 'student',
+        },
+      ],
     }),
   });
   assert.equal(student.id, 'STU-001');
   assert.equal(student.kelas, '6A');
+  assert.equal(student.schoolName, 'SDN 1 Sleman');
+  assert.equal(student.progress.schoolHistory?.length, 1);
   assert.equal(student.progress.xp, 240);
   assert.deepEqual(student.progress.completedChapters, [1, 2]);
   assert.equal(student.progress.quizScores[1], 100);
@@ -219,8 +246,8 @@ test('mergeQuestionBank overrides defaults with sheet edits and filters deleted 
   assert.equal(merged[1].question, 'Soal sudah diedit');
 });
 
-test('parseStudentImportText parses CSV and Excel TSV rows with header skipping', () => {
-  const csv = [
+test('parseStudentImportText parses 4-column and 5-column CSV rows with school resolution', () => {
+  const csv4Col = [
     'Nama Lengkap,Username/NIS,Kelas,Kata Sandi',
     'Nadia Sari,nadia.6a,6A,sandi123',
     'Budi Santoso,budi.6b,6b,1234',
@@ -228,22 +255,34 @@ test('parseStudentImportText parses CSV and Excel TSV rows with header skipping'
     'Duplikat,nadia.6a,6A,pass1',
   ].join('\n');
 
-  const parsed = parseStudentImportText(csv);
-  assert.equal(parsed.rows.length, 2);
-  assert.equal(parsed.rows[0].username, 'nadia.6a');
-  assert.equal(parsed.rows[1].kelas, '6B');
-  assert.equal(parsed.skipped.length, 2);
+  const parsedDefault = parseStudentImportText(csv4Col, 'SDN 1 Sleman');
+  assert.equal(parsedDefault.rows.length, 2);
+  assert.equal(parsedDefault.rows[0].username, 'nadia.6a');
+  assert.equal(parsedDefault.rows[0].schoolName, 'SDN 1 Sleman');
+  assert.equal(parsedDefault.rows[1].kelas, '6B');
+  assert.equal(parsedDefault.skipped.length, 2);
+
+  const csv5Col = [
+    'Nama Lengkap,Username,Kelas,Nama Sekolah,Kata Sandi',
+    'Rani Kusuma,rani.6a,6a,SDN 3 Depok,sandi123',
+  ].join('\n');
+  const parsed5 = parseStudentImportText(csv5Col, 'SDN 1 Sleman');
+  assert.equal(parsed5.rows.length, 1);
+  assert.equal(parsed5.rows[0].schoolName, 'SDN 3 Depok');
+  assert.equal(parsed5.rows[0].password, 'sandi123');
 });
 
-test('normalizeGasSettings applies safe defaults and passingScore bounds', () => {
+test('normalizeGasSettings applies safe defaults, passingScore bounds, and teacherSchools map', () => {
   const settings = normalizeGasSettings({
     schoolName: 'SDN 1 Nusantara',
     passingScore: 75,
     allowStudentRegistration: false,
+    teacherSchools: { 'Guru.Sleman': 'SDN 1 Sleman' },
   });
   assert.equal(settings.schoolName, 'SDN 1 Nusantara');
   assert.equal(settings.passingScore, 75);
   assert.equal(settings.allowStudentRegistration, false);
+  assert.equal(settings.teacherSchools?.['guru.sleman'], 'SDN 1 Sleman');
 });
 
 test('officialSlemanEvaluasiQuestions contains 30 Paket 4 TKAD questions with valid schemas and images', () => {

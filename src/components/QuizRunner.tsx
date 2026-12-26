@@ -175,7 +175,7 @@ export function QuizRunner({
       setSubmitError(
         err instanceof Error
           ? err.message
-          : 'Gagal mengirim hasil kuis ke Google Sheets. Silakan coba lagi.'
+          : 'Gagal menyimpan hasil kuis. Silakan coba lagi.'
       );
     } finally {
       setSaving(false);
@@ -649,7 +649,7 @@ export function QuizRunner({
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{saving ? 'Mengirim ke Sheets...' : 'Selesai & Nilai'}</span>
+              <span>{saving ? 'Menyimpan Nilai...' : 'Selesai & Nilai'}</span>
             </button>
           )}
         </div>

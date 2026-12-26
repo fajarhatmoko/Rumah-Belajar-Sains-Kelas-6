@@ -9,10 +9,12 @@ import type {
   QuizAnswerDetail,
   QuizQuestion,
   QuizResultRecord,
+  SchoolChangeLog,
   StudentProgress,
   StudentSummary,
 } from '../types';
 import { computeStudentStats, computeUnlockedBadges, isExamTarget } from './learningLogic';
+import { formatSchoolName, normalizeStaffRole } from './multiSchool';
 
 export function normalizeChapterTarget(raw: unknown): ChapterTarget | null {
   if (typeof raw === 'string') {
@@ -38,9 +40,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   passingScore: 70,
   allowStudentRegistration: true,
   deletedQuestionIds: [],
+  teacherSchools: {},
 };
 
-export function createEmptyProgress(): StudentProgress {
+export function createEmptyProgress(schoolName = ''): StudentProgress {
+  const cleanSchool = formatSchoolName(schoolName);
   return {
     xp: 0,
     level: 1,
@@ -50,6 +54,8 @@ export function createEmptyProgress(): StudentProgress {
     badgesUnlocked: [],
     lastStudiedChapter: 1,
     evalScore: null,
+    ...(cleanSchool ? { schoolName: cleanSchool } : {}),
+    schoolHistory: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -181,13 +187,30 @@ function firstNonEmptyString(...values: unknown[]): string {
   return '';
 }
 
-export function normalizeGasAdmin(raw: Record<string, unknown>): AdminAccount {
+export function normalizeGasAdmin(
+  raw: Record<string, unknown>,
+  teacherSchools?: Record<string, string>
+): AdminAccount {
   const username = firstNonEmptyString(raw.username).toLowerCase();
+  const schoolsMap =
+    teacherSchools && typeof teacherSchools === 'object' && !Array.isArray(teacherSchools)
+      ? teacherSchools
+      : undefined;
+  const schoolName = formatSchoolName(
+    firstNonEmptyString(
+      raw.nama_sekolah,
+      raw.schoolName,
+      raw.school_name,
+      raw.sekolah,
+      schoolsMap?.[username]
+    )
+  );
   return {
     id: firstNonEmptyString(raw.admin_id, raw.id, username, 'adm'),
     username,
     name: firstNonEmptyString(raw.nama_lengkap, raw.name, raw.username, 'Admin'),
-    role: firstNonEmptyString(raw.role, 'admin'),
+    role: normalizeStaffRole(firstNonEmptyString(raw.role, 'admin_master')),
+    schoolName,
     createdAt: firstNonEmptyString(raw.created_at, raw.createdAt) || new Date().toISOString(),
     lastLogin: firstNonEmptyString(raw.last_login, raw.lastLogin),
   };
@@ -254,6 +277,43 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
       ? lastChapterRaw
       : 1;
 
+  const rawHistory = safeJsonParse<unknown[]>(
+    rawProgress.schoolHistory ?? raw.school_history ?? raw.schoolHistory,
+    []
+  );
+  const schoolHistory: SchoolChangeLog[] = Array.isArray(rawHistory)
+    ? rawHistory
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item, idx): SchoolChangeLog => {
+          const changedBy: SchoolChangeLog['changedBy'] =
+            item.changedBy === 'guru' || item.changedBy === 'admin_master'
+              ? item.changedBy
+              : 'student';
+          return {
+            id: firstNonEmptyString(item.id, `schlog_${idx}`),
+            studentId: firstNonEmptyString(item.studentId, raw.student_id, raw.id),
+            studentName: firstNonEmptyString(item.studentName, raw.nama_lengkap, raw.name),
+            username: firstNonEmptyString(item.username, raw.username).toLowerCase(),
+            previousSchool: formatSchoolName(firstNonEmptyString(item.previousSchool)),
+            newSchool: formatSchoolName(firstNonEmptyString(item.newSchool)),
+            changedAt: firstNonEmptyString(item.changedAt) || new Date().toISOString(),
+            changedBy,
+          };
+        })
+        .filter((entry) => entry.newSchool.length > 0)
+    : [];
+
+  const resolvedSchoolName = formatSchoolName(
+    firstNonEmptyString(
+      raw.nama_sekolah,
+      raw.schoolName,
+      raw.school_name,
+      raw.sekolah,
+      raw.asal_sekolah,
+      rawProgress.schoolName
+    )
+  );
+
   const baseProgress: StudentProgress = {
     xp,
     level: Math.max(1, Math.floor(xp / 150) + 1),
@@ -265,6 +325,8 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
     ),
     lastStudiedChapter,
     evalScore,
+    ...(resolvedSchoolName ? { schoolName: resolvedSchoolName } : {}),
+    schoolHistory,
     updatedAt: String(rawProgress.updatedAt ?? raw.updated_at ?? raw.updatedAt ?? new Date().toISOString()),
   };
   baseProgress.badgesUnlocked = computeUnlockedBadges(baseProgress);
@@ -282,6 +344,7 @@ export function normalizeGasStudent(raw: Record<string, unknown>): StudentSummar
     name: firstNonEmptyString(raw.nama_lengkap, raw.name),
     username,
     kelas: firstNonEmptyString(raw.kelas, '6A').toUpperCase(),
+    schoolName: resolvedSchoolName,
     hasPassword,
     createdAt: firstNonEmptyString(raw.created_at, raw.createdAt) || new Date().toISOString(),
     progress: baseProgress,
@@ -404,6 +467,9 @@ export function normalizeGasQuizResult(
     studentName: firstNonEmptyString(raw.nama_lengkap, raw.studentName, raw.username),
     username: firstNonEmptyString(raw.username),
     kelas: firstNonEmptyString(raw.kelas),
+    schoolName: formatSchoolName(
+      firstNonEmptyString(raw.nama_sekolah, raw.schoolName, raw.school_name, raw.sekolah)
+    ),
     chapterId,
     chapterTitle: firstNonEmptyString(raw.chapter_title, raw.chapterTitle, defaultTitle),
     score: Number(raw.score ?? raw.nilai ?? 0) || 0,
@@ -446,12 +512,26 @@ export function normalizeGasSettings(raw: unknown): AppSettings {
       ? Boolean(obj.izinkan_daftar === true || obj.izinkan_daftar === 'true')
       : DEFAULT_APP_SETTINGS.allowStudentRegistration;
 
+  const rawTeacherSchools = safeJsonParse<Record<string, unknown>>(
+    obj.teacherSchools ?? obj.sekolah_guru,
+    {}
+  );
+  const teacherSchools: Record<string, string> = {};
+  if (rawTeacherSchools && typeof rawTeacherSchools === 'object') {
+    Object.entries(rawTeacherSchools).forEach(([k, v]) => {
+      const key = k.trim().toLowerCase();
+      const val = formatSchoolName(String(v ?? ''));
+      if (key && val) teacherSchools[key] = val;
+    });
+  }
+
   return {
     schoolName: String(obj.schoolName ?? obj.nama_sekolah ?? DEFAULT_APP_SETTINGS.schoolName).trim() || DEFAULT_APP_SETTINGS.schoolName,
     academicYear: String(obj.academicYear ?? obj.tahun_ajaran ?? DEFAULT_APP_SETTINGS.academicYear).trim() || DEFAULT_APP_SETTINGS.academicYear,
     passingScore,
     allowStudentRegistration,
     deletedQuestionIds: parseStringList(obj.deletedQuestionIds ?? obj.soal_dihapus),
+    teacherSchools,
   };
 }
 
@@ -486,6 +566,7 @@ export interface ParsedStudentImportRow {
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   password: string;
 }
 
@@ -519,7 +600,10 @@ function splitDelimitedLine(line: string, delimiter: string): string[] {
   return result;
 }
 
-export function parseStudentImportText(rawText: string): StudentImportParseResult {
+export function parseStudentImportText(
+  rawText: string,
+  defaultSchoolName = ''
+): StudentImportParseResult {
   const lines = rawText
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
@@ -541,6 +625,7 @@ export function parseStudentImportText(rawText: string): StudentImportParseResul
   const rows: ParsedStudentImportRow[] = [];
   const skipped: Array<{ line: number; reason: string }> = [];
   const seenUsernames = new Set<string>();
+  const fallbackSchool = formatSchoolName(defaultSchoolName);
 
   lines.forEach((line, index) => {
     const cols = splitDelimitedLine(line, delimiter);
@@ -561,7 +646,9 @@ export function parseStudentImportText(rawText: string): StudentImportParseResul
     const name = (cols[0] ?? '').trim();
     const username = (cols[1] ?? '').trim().toLowerCase();
     const kelas = (cols[2] ?? '6A').trim().toUpperCase() || '6A';
-    const password = (cols[3] ?? '1234').trim() || '1234';
+    const hasFiveCols = cols.length >= 5;
+    const schoolName = formatSchoolName(hasFiveCols ? cols[3] : fallbackSchool);
+    const password = (hasFiveCols ? cols[4] : cols[3] ?? '1234').trim() || '1234';
 
     if (name.length < 2) {
       skipped.push({ line: index + 1, reason: 'Nama minimal 2 karakter.' });
@@ -569,6 +656,13 @@ export function parseStudentImportText(rawText: string): StudentImportParseResul
     }
     if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
       skipped.push({ line: index + 1, reason: `Username "${username}" tidak valid.` });
+      return;
+    }
+    if (!schoolName || schoolName.length < 3) {
+      skipped.push({
+        line: index + 1,
+        reason: 'Nama sekolah wajib diisi (kolom ke-4 atau pilih sekolah bawaan).',
+      });
       return;
     }
     if (password.length < 4) {
@@ -581,7 +675,7 @@ export function parseStudentImportText(rawText: string): StudentImportParseResul
     }
 
     seenUsernames.add(username);
-    rows.push({ name, username, kelas, password });
+    rows.push({ name, username, kelas, schoolName, password });
   });
 
   return { rows, skipped };

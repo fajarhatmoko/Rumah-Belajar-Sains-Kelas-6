@@ -1,4 +1,6 @@
-export type UserRole = 'student' | 'admin';
+export type UserRole = 'student' | 'guru' | 'admin_master';
+
+export type StaffRole = 'guru' | 'admin_master';
 
 export type QuestionType = 'pg' | 'mcma' | 'kategori';
 
@@ -121,6 +123,17 @@ export interface QuizQuestion {
 
 export type QuizAnswerValue = number | number[] | Array<0 | 1 | null> | null;
 
+export interface SchoolChangeLog {
+  id: string;
+  studentId: string;
+  studentName: string;
+  username: string;
+  previousSchool: string;
+  newSchool: string;
+  changedAt: string;
+  changedBy: 'student' | 'guru' | 'admin_master';
+}
+
 export interface StudentProgress {
   xp: number;
   level: number;
@@ -130,6 +143,8 @@ export interface StudentProgress {
   badgesUnlocked: string[];
   lastStudiedChapter: number;
   evalScore: number | null;
+  schoolName?: string;
+  schoolHistory?: SchoolChangeLog[];
   updatedAt: string;
 }
 
@@ -138,6 +153,7 @@ export interface StudentSummary {
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   hasPassword: boolean;
   createdAt: string;
   progress: StudentProgress;
@@ -151,6 +167,7 @@ export interface AuthSession {
     name: string;
     username: string;
     kelas?: string;
+    schoolName?: string;
     adminRole?: string;
   };
   progress?: StudentProgress;
@@ -162,6 +179,7 @@ export interface AdminAccount {
   username: string;
   name: string;
   role: string;
+  schoolName: string;
   createdAt: string;
   lastLogin: string;
 }
@@ -172,6 +190,7 @@ export interface AppSettings {
   passingScore: number;
   allowStudentRegistration: boolean;
   deletedQuestionIds: string[];
+  teacherSchools?: Record<string, string>;
 }
 
 export interface QuizAnswerDetail {
@@ -188,6 +207,7 @@ export interface QuizResultRecord {
   studentName: string;
   username: string;
   kelas: string;
+  schoolName?: string;
   chapterId: ChapterTarget;
   chapterTitle: string;
   score: number;
@@ -204,6 +224,7 @@ export interface GasAllData {
   quizResults: QuizResultRecord[];
   questions: QuizQuestion[];
   settings: AppSettings;
+  schoolChangeLogs?: SchoolChangeLog[];
   syncedAt: string;
 }
 
@@ -212,6 +233,6 @@ export interface AuthStatusResponse {
   source: 'gas' | 'cache';
   studentCount: number;
   adminCount: number;
+  schoolCount?: number;
   lastSyncedAt: string | null;
 }
-

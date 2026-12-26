@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { AppStore, createAuthToken, verifyAuthToken, type TokenPayload } from './server/store';
-import type { UserRole } from './src/types';
+import type { ChapterTarget, UserRole } from './src/types';
+import { normalizeChapterTarget } from './src/utils/gasHelpers';
+import { formatSchoolName, isSameSchool } from './src/utils/multiSchool';
 
 dotenv.config();
 
@@ -31,6 +33,10 @@ function requireAuth(allowedRoles?: UserRole[]) {
     req.auth = payload;
     next();
   };
+}
+
+function parseChapterTargetInput(raw: unknown): ChapterTarget | null {
+  return normalizeChapterTarget(raw);
 }
 
 async function startServer() {
@@ -60,6 +66,7 @@ async function startServer() {
           name: student.name,
           username: student.username,
           kelas: student.kelas,
+          schoolName: student.schoolName,
         },
         progress: student.progress,
       });
@@ -67,21 +74,24 @@ async function startServer() {
     }
 
     res.json({
-      role: 'admin',
+      role: auth.role,
       user: {
         id: auth.sub,
         name: auth.name,
         username: auth.username,
+        ...(auth.schoolName ? { schoolName: auth.schoolName } : {}),
+        adminRole: auth.role,
       },
     });
   });
 
   app.post('/api/auth/student/register', (req, res) => {
-    const { name, username, kelas, password } = req.body ?? {};
+    const { name, username, kelas, schoolName, password } = req.body ?? {};
     const result = store.registerStudent({
       name: String(name ?? ''),
       username: String(username ?? ''),
       kelas: String(kelas ?? ''),
+      schoolName: String(schoolName ?? ''),
       password: String(password ?? ''),
     });
 
@@ -96,6 +106,7 @@ async function startServer() {
       name: result.student.name,
       username: result.student.username,
       kelas: result.student.kelas,
+      schoolName: result.student.schoolName,
     });
 
     res.status(201).json({
@@ -106,6 +117,7 @@ async function startServer() {
         name: result.student.name,
         username: result.student.username,
         kelas: result.student.kelas,
+        schoolName: result.student.schoolName,
       },
       progress: result.student.progress,
     });
@@ -125,6 +137,7 @@ async function startServer() {
       name: result.student.name,
       username: result.student.username,
       kelas: result.student.kelas,
+      schoolName: result.student.schoolName,
     });
 
     res.json({
@@ -135,6 +148,7 @@ async function startServer() {
         name: result.student.name,
         username: result.student.username,
         kelas: result.student.kelas,
+        schoolName: result.student.schoolName,
       },
       progress: result.student.progress,
     });
@@ -150,49 +164,100 @@ async function startServer() {
 
     const token = createAuthToken({
       sub: 'admin_main',
-      role: 'admin',
-      name: 'Administrator / Guru',
+      role: 'admin_master',
+      name: 'Admin Master',
       username: 'admin',
     });
 
     res.status(201).json({
       token,
-      role: 'admin',
+      role: 'admin_master',
       user: {
         id: 'admin_main',
-        name: 'Administrator / Guru',
+        name: 'Admin Master',
         username: 'admin',
+        adminRole: 'admin_master',
       },
     });
   });
 
   app.post('/api/auth/admin/login', (req, res) => {
-    const { password } = req.body ?? {};
-    const valid = store.verifyAdminLogin(String(password ?? ''));
-    if (!valid) {
-      res.status(401).json({ error: 'Kata sandi admin kurang tepat.' });
+    const { username, password } = req.body ?? {};
+    const result = store.verifyAdminLogin(
+      String(password ?? ''),
+      String(username ?? 'admin')
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
       return;
     }
 
     const token = createAuthToken({
-      sub: 'admin_main',
-      role: 'admin',
-      name: 'Administrator / Guru',
-      username: 'admin',
+      sub: result.account.id,
+      role: 'admin_master',
+      name: result.account.name,
+      username: result.account.username,
     });
 
     res.json({
       token,
-      role: 'admin',
+      role: 'admin_master',
       user: {
-        id: 'admin_main',
-        name: 'Administrator / Guru',
-        username: 'admin',
+        id: result.account.id,
+        name: result.account.name,
+        username: result.account.username,
+        adminRole: 'admin_master',
       },
     });
   });
 
-  // Student progress routes (scoped strictly to authenticated student)
+  app.post('/api/auth/teacher/login', (req, res) => {
+    const { username, password } = req.body ?? {};
+    const result = store.verifyTeacherLogin(String(username ?? ''), String(password ?? ''));
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    const token = createAuthToken({
+      sub: result.account.id,
+      role: 'guru',
+      name: result.account.name,
+      username: result.account.username,
+      schoolName: result.account.schoolName,
+    });
+
+    res.json({
+      token,
+      role: 'guru',
+      user: {
+        id: result.account.id,
+        name: result.account.name,
+        username: result.account.username,
+        schoolName: result.account.schoolName,
+        adminRole: 'guru',
+      },
+    });
+  });
+
+  // Student progress & profile routes (scoped strictly to authenticated student)
+  app.patch('/api/student/school', requireAuth(['student']), (req: AuthenticatedRequest, res: Response) => {
+    const result = store.updateStudentSchool(
+      req.auth!.sub,
+      String(req.body?.schoolName ?? ''),
+      'student'
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({
+      schoolName: result.student.schoolName,
+      progress: result.student.progress,
+      log: result.log,
+    });
+  });
+
   app.post('/api/student/chapter', requireAuth(['student']), (req: AuthenticatedRequest, res: Response) => {
     const chapterId = Number(req.body?.chapterId);
     const progress = store.updateStudentLastChapter(req.auth!.sub, chapterId);
@@ -204,11 +269,10 @@ async function startServer() {
   });
 
   app.post('/api/student/quiz', requireAuth(['student']), (req: AuthenticatedRequest, res: Response) => {
-    const rawChapterId = req.body?.chapterId;
-    const chapterId = rawChapterId === 'eval' ? 'eval' : Number(rawChapterId);
+    const chapterId = parseChapterTargetInput(req.body?.chapterId);
     const score = Number(req.body?.score);
 
-    if (chapterId !== 'eval' && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+    if (chapterId === null) {
       res.status(400).json({ error: 'Bab kuis tidak valid.' });
       return;
     }
@@ -246,8 +310,8 @@ async function startServer() {
     res.sendFile(resolved.filePath);
   });
 
-  // Admin image upload route
-  app.post('/api/admin/upload-image', requireAuth(['admin']), (req, res) => {
+  // Staff image upload route (Admin Master & Guru)
+  app.post('/api/admin/upload-image', requireAuth(['admin_master', 'guru']), (req, res) => {
     const result = store.saveUploadedImage(String(req.body?.dataUrl ?? ''));
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
@@ -256,24 +320,28 @@ async function startServer() {
     res.status(201).json({ imageUrl: result.imageUrl });
   });
 
-  // Question Bank CRUD routes
+  // Question Bank CRUD routes (Admin Master & Guru)
   app.get('/api/questions', (req, res) => {
     const rawChapterId = req.query.chapterId;
     if (rawChapterId === undefined || rawChapterId === '') {
       res.json({ questions: store.listQuestions() });
       return;
     }
-    const chapterId = rawChapterId === 'eval' ? 'eval' : Number(rawChapterId);
-    if (chapterId !== 'eval' && (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 34)) {
+    const chapterId = parseChapterTargetInput(rawChapterId);
+    if (chapterId === null) {
       res.status(400).json({ error: 'Filter bab tidak valid.' });
       return;
     }
     res.json({ questions: store.listQuestions(chapterId) });
   });
 
-  app.post('/api/questions', requireAuth(['admin']), (req: AuthenticatedRequest, res: Response) => {
+  app.post('/api/questions', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
     const body = req.body ?? {};
-    const chapterId = body.chapterId === 'eval' ? 'eval' : Number(body.chapterId);
+    const chapterId = parseChapterTargetInput(body.chapterId);
+    if (chapterId === null) {
+      res.status(400).json({ error: 'Target bab tidak valid.' });
+      return;
+    }
     const result = store.addQuestion({
       chapterId,
       type: body.type ?? 'pg',
@@ -296,9 +364,13 @@ async function startServer() {
     res.status(201).json({ question: result.question });
   });
 
-  app.put('/api/questions/:id', requireAuth(['admin']), (req: AuthenticatedRequest, res: Response) => {
+  app.put('/api/questions/:id', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
     const body = req.body ?? {};
-    const chapterId = body.chapterId === 'eval' ? 'eval' : Number(body.chapterId);
+    const chapterId = parseChapterTargetInput(body.chapterId);
+    if (chapterId === null) {
+      res.status(400).json({ error: 'Target bab tidak valid.' });
+      return;
+    }
     const result = store.updateQuestion(String(req.params.id ?? ''), {
       chapterId,
       type: body.type ?? 'pg',
@@ -321,7 +393,7 @@ async function startServer() {
     res.json({ question: result.question });
   });
 
-  app.delete('/api/questions/:id', requireAuth(['admin']), (req: AuthenticatedRequest, res: Response) => {
+  app.delete('/api/questions/:id', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
     const deleted = store.deleteQuestion(String(req.params.id ?? ''));
     if (!deleted) {
       res.status(404).json({ error: 'Soal tidak ditemukan.' });
@@ -330,17 +402,74 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Admin student management routes
-  app.get('/api/admin/students', requireAuth(['admin']), (_req, res) => {
-    res.json({ students: store.listStudents() });
+  // Master-Admin-Only System, Settings, Database & Staff Account Management routes
+  app.get('/api/admin/settings', requireAuth(['admin_master']), (_req, res) => {
+    res.json({ settings: store.getSettings() });
   });
 
-  app.post('/api/admin/students', requireAuth(['admin']), (req, res) => {
-    const { name, username, kelas, password } = req.body ?? {};
+  app.put('/api/admin/settings', requireAuth(['admin_master']), (req, res) => {
+    const settings = store.updateSettings(req.body ?? {});
+    res.json({ settings });
+  });
+
+  app.get('/api/admin/accounts', requireAuth(['admin_master']), (_req, res) => {
+    res.json({ accounts: store.listStaffAccounts() });
+  });
+
+  app.post('/api/admin/accounts', requireAuth(['admin_master']), (req, res) => {
+    const result = store.upsertStaffAccount(req.body ?? {});
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ account: result.account });
+  });
+
+  app.delete('/api/admin/accounts/:id', requireAuth(['admin_master']), (req, res) => {
+    const deleted = store.deleteStaffAccount(String(req.params.id ?? ''));
+    if (!deleted) {
+      res.status(404).json({ error: 'Akun staf tidak ditemukan.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/school-logs', requireAuth(['admin_master']), (_req, res) => {
+    res.json({ logs: store.listSchoolChangeLogs() });
+  });
+
+  app.get('/api/admin/system-status', requireAuth(['admin_master']), (_req, res) => {
+    res.json({ status: store.getAuthStatus(), settings: store.getSettings() });
+  });
+
+  // School-scoped student management routes (Admin Master sees all; Guru scoped strictly to own school)
+  app.get('/api/admin/students', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
+    const auth = req.auth!;
+    const students =
+      auth.role === 'guru' ? store.listStudents(auth.schoolName ?? '') : store.listStudents();
+    res.json({ students });
+  });
+
+  app.post('/api/admin/students', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
+    const auth = req.auth!;
+    const { name, username, kelas, schoolName, password } = req.body ?? {};
+    const targetSchool =
+      auth.role === 'guru' ? formatSchoolName(auth.schoolName) : String(schoolName ?? '');
+
+    if (
+      auth.role === 'guru' &&
+      schoolName &&
+      !isSameSchool(String(schoolName), targetSchool)
+    ) {
+      res.status(403).json({ error: 'Guru hanya dapat menambahkan siswa di sekolahnya sendiri.' });
+      return;
+    }
+
     const result = store.registerStudent({
       name: String(name ?? ''),
       username: String(username ?? ''),
       kelas: String(kelas ?? ''),
+      schoolName: targetSchool,
       password: String(password ?? ''),
     });
     if (!result.ok) {
@@ -350,8 +479,14 @@ async function startServer() {
     res.status(201).json({ student: result.student });
   });
 
-  app.patch('/api/admin/students/:id/password', requireAuth(['admin']), (req, res) => {
-    const result = store.adminResetStudentPassword(String(req.params.id ?? ''), String(req.body?.password ?? ''));
+  app.patch('/api/admin/students/:id/password', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
+    const auth = req.auth!;
+    const actorSchool = auth.role === 'guru' ? auth.schoolName ?? '' : undefined;
+    const result = store.adminResetStudentPassword(
+      String(req.params.id ?? ''),
+      String(req.body?.password ?? ''),
+      actorSchool
+    );
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
       return;
@@ -359,10 +494,12 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.delete('/api/admin/students/:id', requireAuth(['admin']), (req, res) => {
-    const deleted = store.adminDeleteStudent(String(req.params.id ?? ''));
-    if (!deleted) {
-      res.status(404).json({ error: 'Peserta didik tidak ditemukan.' });
+  app.delete('/api/admin/students/:id', requireAuth(['admin_master', 'guru']), (req: AuthenticatedRequest, res: Response) => {
+    const auth = req.auth!;
+    const actorSchool = auth.role === 'guru' ? auth.schoolName ?? '' : undefined;
+    const result = store.adminDeleteStudent(String(req.params.id ?? ''), actorSchool);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
       return;
     }
     res.json({ ok: true });

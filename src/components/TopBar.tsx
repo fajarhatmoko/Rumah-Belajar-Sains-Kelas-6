@@ -1,5 +1,8 @@
-import { LogOut, Moon, Rocket, Sun } from 'lucide-react';
+import { LogOut, Moon, Sun } from 'lucide-react';
 import type { UserRole } from '../types';
+
+const SITE_LOGO_URL =
+  '/assets/aistudio/media-generation-logo-rbs-opsi-d-perisai-atom-0-11a00fd6-f698-4278-902e-c0f997b381c0_8c13d667.webp';
 
 export interface NavItem {
   id: string;
@@ -32,9 +35,11 @@ export function TopBar({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Single-line Brand wordmark */}
         <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
-            <Rocket className="w-4 h-4" />
-          </div>
+          <img
+            src={SITE_LOGO_URL}
+            alt="Logo Rumah Belajar Sains"
+            className="w-9 h-9 rounded-lg object-cover shrink-0 shadow-sm ring-1 ring-slate-900/10 dark:ring-white/15 bg-[#041443]"
+          />
           <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
             Rumah Belajar Sains
           </span>
@@ -68,7 +73,7 @@ export function TopBar({
         {/* Zone 3: Theme toggle & Primary Session Action */}
         <div className="flex items-center gap-3 shrink-0">
           {userName && role && (
-            <span className="hidden lg:inline text-xs font-medium text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+            <span className="hidden lg:inline text-xs font-medium text-slate-500 dark:text-slate-400 truncate max-w-[210px]">
               {userName}
             </span>
           )}

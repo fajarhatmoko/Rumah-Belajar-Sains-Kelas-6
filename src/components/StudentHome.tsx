@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, Flag, Play, Star, Trophy } from 'lucide-react';
+import { Building2, BookOpen, CheckCircle2, Flag, Play, Star, Trophy } from 'lucide-react';
 import { masterChapters } from '../data/curriculum';
 import { EXAM_PACKAGES } from '../data/examPackages';
 import type { StudentProgress } from '../types';
@@ -11,15 +11,17 @@ import {
 interface StudentHomeProps {
   studentName: string;
   studentKelas?: string;
+  studentSchool?: string;
   isGuestPreview?: boolean;
   progress: StudentProgress;
   onOpenChapter: (chapterId: number) => void;
-  onNavigateTab: (tab: 'materi' | 'progres' | 'prestasi' | 'evaluasi') => void;
+  onNavigateTab: (tab: 'materi' | 'progres' | 'prestasi' | 'evaluasi' | 'profil') => void;
 }
 
 export function StudentHome({
   studentName,
   studentKelas,
+  studentSchool,
   isGuestPreview,
   progress,
   onOpenChapter,
@@ -36,11 +38,22 @@ export function StudentHome({
       {/* Primary Hero Card */}
       <section className="bg-sky-600 dark:bg-sky-800 text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
         <div className="max-w-xl">
-          <p className="text-xs font-semibold text-sky-100 tracking-wide">
-            {isGuestPreview
-              ? 'Mode Pratinjau · Persiapan TKAD Kelas 6'
-              : `Peserta Didik${studentKelas ? ` Kelas ${studentKelas}` : ''} · Persiapan TKAD`}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-sky-100 tracking-wide">
+            <span>
+              {isGuestPreview
+                ? 'Mode Pratinjau · Persiapan TKAD Kelas 6'
+                : `Peserta Didik${studentKelas ? ` Kelas ${studentKelas}` : ''}`}
+            </span>
+            {!isGuestPreview && studentSchool && (
+              <>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>{studentSchool}</span>
+                </span>
+              </>
+            )}
+          </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold mt-2 leading-tight [text-wrap:balance]">
             Halo, {studentName}! Ayo Semangat Belajar Sains
           </h1>
@@ -49,7 +62,7 @@ export function StudentHome({
           </p>
         </div>
 
-        <div className="shrink-0">
+        <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => onOpenChapter(lastChapter.id)}
@@ -58,6 +71,16 @@ export function StudentHome({
             <Play className="w-4 h-4 fill-current" />
             <span>Lanjutkan Bab {lastChapter.id}: {lastChapter.title}</span>
           </button>
+          {!isGuestPreview && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('profil')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-700/70 hover:bg-sky-700 text-sky-50 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>{studentSchool ? 'Ubah Nama Sekolah' : 'Lengkapi Nama Sekolah'}</span>
+            </button>
+          )}
         </div>
       </section>
 

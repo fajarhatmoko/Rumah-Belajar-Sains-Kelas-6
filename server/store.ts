@@ -3,30 +3,56 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildInitialQuestionBank } from '../src/data/curriculum';
 import type {
+  AdminAccount,
+  AppSettings,
   ChapterTarget,
   KategoriStatement,
   QuestionType,
   QuizQuestion,
+  SchoolChangeLog,
+  StaffRole,
   StudentProgress,
   StudentSummary,
   UserRole,
 } from '../src/types';
+import { DEFAULT_APP_SETTINGS } from '../src/utils/gasHelpers';
 import { applyQuizSubmission, isExamTarget, validateStudentRegistration } from '../src/utils/learningLogic';
+import {
+  formatSchoolName,
+  isSameSchool,
+  normalizeStaffRole,
+  validateSchoolName,
+} from '../src/utils/multiSchool';
 
 export interface StoredStudent {
   id: string;
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   passwordHash: string | null;
   createdAt: string;
   progress: StudentProgress;
 }
 
+export interface StoredStaffAccount {
+  id: string;
+  username: string;
+  name: string;
+  role: StaffRole;
+  schoolName: string;
+  passwordHash: string | null;
+  createdAt: string;
+  lastLogin: string;
+}
+
 export interface StoreData {
   adminPasswordHash: string | null;
+  staffAccounts: StoredStaffAccount[];
   students: StoredStudent[];
   questions: QuizQuestion[];
+  schoolChangeLogs: SchoolChangeLog[];
+  settings: AppSettings;
   customQuestions?: QuizQuestion[];
 }
 
@@ -36,6 +62,7 @@ export interface TokenPayload {
   name: string;
   username: string;
   kelas?: string;
+  schoolName?: string;
   exp: number;
 }
 
@@ -127,7 +154,8 @@ export function verifyAuthToken(token: string | undefined | null): TokenPayload 
   }
 }
 
-export function createEmptyProgress(): StudentProgress {
+export function createEmptyProgress(schoolName = ''): StudentProgress {
+  const cleanSchool = formatSchoolName(schoolName);
   return {
     xp: 0,
     level: 1,
@@ -137,6 +165,8 @@ export function createEmptyProgress(): StudentProgress {
     badgesUnlocked: [],
     lastStudiedChapter: 1,
     evalScore: null,
+    ...(cleanSchool ? { schoolName: cleanSchool } : {}),
+    schoolHistory: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -145,12 +175,14 @@ function createSeedStore(): StoreData {
   const now = new Date().toISOString();
   return {
     adminPasswordHash: null,
+    staffAccounts: [],
     students: [
       {
         id: 'stu_alya',
         name: 'Alya Putri Maharani',
         username: 'alya.6a',
         kelas: '6A',
+        schoolName: 'SDN 1 Sleman',
         passwordHash: null,
         createdAt: now,
         progress: {
@@ -162,6 +194,8 @@ function createSeedStore(): StoreData {
           badgesUnlocked: ['b1', 'b2', 'b6', 'b7', 'b8', 'b19'],
           lastStudiedChapter: 15,
           evalScore: 92,
+          schoolName: 'SDN 1 Sleman',
+          schoolHistory: [],
           updatedAt: now,
         },
       },
@@ -170,6 +204,7 @@ function createSeedStore(): StoreData {
         name: 'Bima Pratama Wijaya',
         username: 'bima.6b',
         kelas: '6B',
+        schoolName: 'SDN 1 Sleman',
         passwordHash: null,
         createdAt: now,
         progress: {
@@ -181,6 +216,8 @@ function createSeedStore(): StoreData {
           badgesUnlocked: ['b1', 'b6', 'b8'],
           lastStudiedChapter: 11,
           evalScore: null,
+          schoolName: 'SDN 1 Sleman',
+          schoolHistory: [],
           updatedAt: now,
         },
       },
@@ -189,6 +226,7 @@ function createSeedStore(): StoreData {
         name: 'Citra Lestari',
         username: 'citra.6a',
         kelas: '6A',
+        schoolName: 'SDN 2 Mlati',
         passwordHash: null,
         createdAt: now,
         progress: {
@@ -200,6 +238,8 @@ function createSeedStore(): StoreData {
           badgesUnlocked: ['b1', 'b2', 'b5', 'b6', 'b7', 'b8', 'b9', 'b11', 'b12', 'b16', 'b19'],
           lastStudiedChapter: 23,
           evalScore: 88,
+          schoolName: 'SDN 2 Mlati',
+          schoolHistory: [],
           updatedAt: now,
         },
       },
@@ -208,6 +248,7 @@ function createSeedStore(): StoreData {
         name: 'Dimas Nugroho',
         username: 'dimas.6c',
         kelas: '6C',
+        schoolName: 'SDN 2 Mlati',
         passwordHash: null,
         createdAt: now,
         progress: {
@@ -219,11 +260,15 @@ function createSeedStore(): StoreData {
           badgesUnlocked: ['b1'],
           lastStudiedChapter: 2,
           evalScore: null,
+          schoolName: 'SDN 2 Mlati',
+          schoolHistory: [],
           updatedAt: now,
         },
       },
     ],
     questions: buildInitialQuestionBank(),
+    schoolChangeLogs: [],
+    settings: { ...DEFAULT_APP_SETTINGS },
   };
 }
 
@@ -315,7 +360,6 @@ function validateQuestionPayload(
     };
   }
 
-  // kategori
   const rawCats = Array.isArray(input.categories) ? input.categories : ['Benar', 'Salah'];
   const cat0 = String(rawCats[0] ?? '').trim();
   const cat1 = String(rawCats[1] ?? '').trim();
@@ -397,10 +441,30 @@ export class AppStore {
         questions = [...legacyCustom, ...seeded];
       }
 
+      const students: StoredStudent[] = Array.isArray(parsed.students)
+        ? parsed.students.map((stu) => {
+            const schoolName = formatSchoolName(stu.schoolName ?? stu.progress?.schoolName);
+            return {
+              ...stu,
+              schoolName,
+              progress: {
+                ...stu.progress,
+                ...(schoolName ? { schoolName } : {}),
+                schoolHistory: Array.isArray(stu.progress?.schoolHistory)
+                  ? stu.progress.schoolHistory
+                  : [],
+              },
+            };
+          })
+        : [];
+
       const normalized: StoreData = {
         adminPasswordHash: parsed.adminPasswordHash ?? null,
-        students: Array.isArray(parsed.students) ? parsed.students : [],
+        staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : [],
+        students,
         questions,
+        schoolChangeLogs: Array.isArray(parsed.schoolChangeLogs) ? parsed.schoolChangeLogs : [],
+        settings: { ...DEFAULT_APP_SETTINGS, ...(parsed.settings ?? {}) },
       };
       return normalized;
     } catch {
@@ -414,13 +478,20 @@ export class AppStore {
     fs.writeFileSync(this.filePath, JSON.stringify(this.data, null, 2), 'utf8');
   }
 
-  getAuthStatus(): { adminConfigured: boolean; adminSource: 'env' | 'claimed' | 'unclaimed'; studentCount: number } {
+  getAuthStatus(): {
+    adminConfigured: boolean;
+    adminSource: 'env' | 'claimed' | 'unclaimed';
+    studentCount: number;
+    teacherCount: number;
+  } {
+    const teacherCount = this.data.staffAccounts.filter((s) => s.role === 'guru').length;
     const envPasscode = process.env.ADMIN_PASSCODE?.trim();
     if (envPasscode) {
       return {
         adminConfigured: true,
         adminSource: 'env',
         studentCount: this.data.students.length,
+        teacherCount,
       };
     }
     if (this.data.adminPasswordHash) {
@@ -428,12 +499,14 @@ export class AppStore {
         adminConfigured: true,
         adminSource: 'claimed',
         studentCount: this.data.students.length,
+        teacherCount,
       };
     }
     return {
       adminConfigured: false,
       adminSource: 'unclaimed',
       studentCount: this.data.students.length,
+      teacherCount,
     };
   }
 
@@ -443,14 +516,14 @@ export class AppStore {
       return {
         ok: false,
         status: 409,
-        error: 'Kata sandi admin sudah dikonfigurasi. Silakan gunakan menu Masuk Admin.',
+        error: 'Kata sandi Admin Master sudah dikonfigurasi. Silakan gunakan menu Masuk Admin Master.',
       };
     }
     if (typeof password !== 'string' || password.trim().length < 6) {
       return {
         ok: false,
         status: 400,
-        error: 'Kata sandi admin minimal 6 karakter.',
+        error: 'Kata sandi Admin Master minimal 6 karakter.',
       };
     }
     this.data.adminPasswordHash = hashPassword(password.trim());
@@ -458,27 +531,214 @@ export class AppStore {
     return { ok: true };
   }
 
-  verifyAdminLogin(password: string): boolean {
-    if (typeof password !== 'string' || !password.trim()) return false;
-    const candidate = password.trim();
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    if (envPasscode) {
-      return timingSafeTextEqual(candidate, envPasscode);
+  verifyAdminLogin(
+    password: string,
+    username = 'admin'
+  ):
+    | { ok: true; account: { id: string; name: string; username: string; role: StaffRole } }
+    | { ok: false; status: number; error: string } {
+    if (typeof password !== 'string' || !password.trim()) {
+      return { ok: false, status: 401, error: 'Username atau kata sandi Admin Master kurang tepat.' };
     }
-    return verifyPassword(candidate, this.data.adminPasswordHash);
+    const candidate = password.trim();
+    const cleanUsername = username.trim().toLowerCase();
+
+    const matchedStaff = this.data.staffAccounts.find(
+      (s) => s.username.toLowerCase() === cleanUsername
+    );
+    if (matchedStaff) {
+      if (matchedStaff.role === 'guru') {
+        return {
+          ok: false,
+          status: 403,
+          error: 'Akun Guru tidak dapat masuk sebagai Admin Master. Gunakan portal Guru.',
+        };
+      }
+      if (!verifyPassword(candidate, matchedStaff.passwordHash)) {
+        return { ok: false, status: 401, error: 'Kata sandi Admin Master kurang tepat.' };
+      }
+      return {
+        ok: true,
+        account: {
+          id: matchedStaff.id,
+          name: matchedStaff.name,
+          username: matchedStaff.username,
+          role: 'admin_master',
+        },
+      };
+    }
+
+    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    if (envPasscode && timingSafeTextEqual(candidate, envPasscode)) {
+      return {
+        ok: true,
+        account: { id: 'admin_main', name: 'Admin Master', username: cleanUsername || 'admin', role: 'admin_master' },
+      };
+    }
+    if (verifyPassword(candidate, this.data.adminPasswordHash)) {
+      return {
+        ok: true,
+        account: { id: 'admin_main', name: 'Admin Master', username: cleanUsername || 'admin', role: 'admin_master' },
+      };
+    }
+    return { ok: false, status: 401, error: 'Username atau kata sandi Admin Master kurang tepat.' };
+  }
+
+  verifyTeacherLogin(
+    username: string,
+    password: string
+  ):
+    | { ok: true; account: AdminAccount }
+    | { ok: false; status: number; error: string } {
+    const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!cleanUsername || typeof password !== 'string' || !password.trim()) {
+      return { ok: false, status: 400, error: 'Username dan kata sandi Guru wajib diisi.' };
+    }
+
+    const account = this.data.staffAccounts.find(
+      (s) => s.username.toLowerCase() === cleanUsername
+    );
+    if (!account) {
+      return { ok: false, status: 401, error: 'Username atau kata sandi Guru kurang tepat.' };
+    }
+    if (account.role !== 'guru') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Akun ini adalah Admin Master. Silakan masuk melalui portal Admin Master.',
+      };
+    }
+    if (!verifyPassword(password.trim(), account.passwordHash)) {
+      return { ok: false, status: 401, error: 'Username atau kata sandi Guru kurang tepat.' };
+    }
+    if (!formatSchoolName(account.schoolName)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Akun Guru belum ditautkan ke nama sekolah. Hubungi Admin Master.',
+      };
+    }
+
+    account.lastLogin = new Date().toISOString();
+    this.persist();
+    return {
+      ok: true,
+      account: this.toAdminSummary(account),
+    };
+  }
+
+  listStaffAccounts(): AdminAccount[] {
+    return this.data.staffAccounts.map((acc) => this.toAdminSummary(acc));
+  }
+
+  upsertStaffAccount(input: {
+    id?: string;
+    name: string;
+    username: string;
+    role: string;
+    schoolName?: string;
+    password?: string;
+  }): { ok: true; account: AdminAccount } | { ok: false; status: number; error: string } {
+    const name = String(input.name ?? '').trim();
+    const username = String(input.username ?? '').trim().toLowerCase();
+    const role = normalizeStaffRole(input.role);
+    let schoolName = formatSchoolName(input.schoolName);
+
+    if (name.length < 2) {
+      return { ok: false, status: 400, error: 'Nama lengkap staf wajib diisi (minimal 2 karakter).' };
+    }
+    if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
+      return { ok: false, status: 400, error: 'Username staf minimal 3 karakter (huruf kecil/angka).' };
+    }
+
+    if (role === 'guru') {
+      const check = validateSchoolName(schoolName);
+      if (!check.valid) {
+        return { ok: false, status: 400, error: check.error };
+      }
+      schoolName = check.normalized;
+    } else {
+      schoolName = '';
+    }
+
+    const existingIndex = this.data.staffAccounts.findIndex(
+      (a) => (input.id && a.id === input.id) || a.username.toLowerCase() === username
+    );
+
+    if (existingIndex === -1) {
+      const pwd = String(input.password ?? '').trim();
+      if (pwd.length < 4) {
+        return { ok: false, status: 400, error: 'Kata sandi akun baru minimal 4 karakter.' };
+      }
+      const created: StoredStaffAccount = {
+        id: `adm_${crypto.randomUUID().slice(0, 8)}`,
+        username,
+        name,
+        role,
+        schoolName,
+        passwordHash: hashPassword(pwd),
+        createdAt: new Date().toISOString(),
+        lastLogin: '',
+      };
+      this.data.staffAccounts.push(created);
+      this.persist();
+      return { ok: true, account: this.toAdminSummary(created) };
+    }
+
+    const current = this.data.staffAccounts[existingIndex];
+    const nextPassword = String(input.password ?? '').trim();
+    const updated: StoredStaffAccount = {
+      ...current,
+      username,
+      name,
+      role,
+      schoolName,
+      passwordHash: nextPassword ? hashPassword(nextPassword) : current.passwordHash,
+    };
+    this.data.staffAccounts[existingIndex] = updated;
+    this.persist();
+    return { ok: true, account: this.toAdminSummary(updated) };
+  }
+
+  deleteStaffAccount(adminId: string): boolean {
+    const before = this.data.staffAccounts.length;
+    this.data.staffAccounts = this.data.staffAccounts.filter((a) => a.id !== adminId);
+    if (this.data.staffAccounts.length !== before) {
+      this.persist();
+      return true;
+    }
+    return false;
+  }
+
+  getSettings(): AppSettings {
+    return { ...this.data.settings };
+  }
+
+  updateSettings(next: Partial<AppSettings>): AppSettings {
+    this.data.settings = {
+      ...this.data.settings,
+      ...next,
+      passingScore:
+        typeof next.passingScore === 'number' && Number.isFinite(next.passingScore)
+          ? Math.max(10, Math.min(100, Math.round(next.passingScore)))
+          : this.data.settings.passingScore,
+    };
+    this.persist();
+    return { ...this.data.settings };
   }
 
   registerStudent(input: {
     name: string;
     username: string;
     kelas: string;
+    schoolName: string;
     password: string;
   }): { ok: true; student: StudentSummary } | { ok: false; status: number; error: string } {
     const validation = validateStudentRegistration(input);
     if (!validation.valid) {
       return { ok: false, status: 400, error: validation.error };
     }
-    const { name, username, kelas, password } = validation.normalized;
+    const { name, username, kelas, schoolName, password } = validation.normalized;
     const exists = this.data.students.some((s) => s.username.toLowerCase() === username);
     if (exists) {
       return { ok: false, status: 409, error: 'Username/NIS sudah terdaftar. Silakan gunakan yang lain atau masuk.' };
@@ -489,9 +749,10 @@ export class AppStore {
       name,
       username,
       kelas,
+      schoolName,
       passwordHash: hashPassword(password),
       createdAt: new Date().toISOString(),
-      progress: createEmptyProgress(),
+      progress: createEmptyProgress(schoolName),
     };
 
     this.data.students.push(newStudent);
@@ -517,7 +778,7 @@ export class AppStore {
       return {
         ok: false,
         status: 403,
-        error: 'Akun peserta didik ini belum memiliki kata sandi. Minta Admin mengatur sandi atau daftar akun baru.',
+        error: 'Akun peserta didik ini belum memiliki kata sandi. Minta Guru atau Admin mengatur sandi atau daftar akun baru.',
       };
     }
 
@@ -533,8 +794,61 @@ export class AppStore {
     return student ? this.toSummary(student) : null;
   }
 
-  listStudents(): StudentSummary[] {
-    return this.data.students.map((s) => this.toSummary(s));
+  listStudents(scopedSchoolName?: string): StudentSummary[] {
+    const list = this.data.students.map((s) => this.toSummary(s));
+    if (scopedSchoolName !== undefined) {
+      return list.filter((s) => isSameSchool(s.schoolName, scopedSchoolName));
+    }
+    return list;
+  }
+
+  updateStudentSchool(
+    studentId: string,
+    nextSchoolRaw: string,
+    changedBy: 'student' | 'guru' | 'admin_master' = 'student'
+  ):
+    | { ok: true; student: StudentSummary; log: SchoolChangeLog | null }
+    | { ok: false; status: number; error: string } {
+    const check = validateSchoolName(nextSchoolRaw);
+    if (!check.valid) {
+      return { ok: false, status: 400, error: check.error };
+    }
+    const student = this.data.students.find((s) => s.id === studentId);
+    if (!student) {
+      return { ok: false, status: 404, error: 'Peserta didik tidak ditemukan.' };
+    }
+
+    const previousSchool = formatSchoolName(student.schoolName);
+    let log: SchoolChangeLog | null = null;
+    if (!isSameSchool(previousSchool, check.normalized)) {
+      log = {
+        id: `sch_${crypto.randomUUID().slice(0, 8)}`,
+        studentId: student.id,
+        studentName: student.name,
+        username: student.username,
+        previousSchool: previousSchool || 'Belum Diisi',
+        newSchool: check.normalized,
+        changedAt: new Date().toISOString(),
+        changedBy,
+      };
+      this.data.schoolChangeLogs.unshift(log);
+      student.progress.schoolHistory = [log, ...(student.progress.schoolHistory ?? [])];
+    }
+
+    student.schoolName = check.normalized;
+    student.progress = {
+      ...student.progress,
+      schoolName: check.normalized,
+      updatedAt: new Date().toISOString(),
+    };
+    this.persist();
+    return { ok: true, student: this.toSummary(student), log };
+  }
+
+  listSchoolChangeLogs(): SchoolChangeLog[] {
+    return [...this.data.schoolChangeLogs].sort(
+      (a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime()
+    );
   }
 
   updateStudentLastChapter(studentId: string, chapterId: number): StudentProgress | null {
@@ -552,7 +866,11 @@ export class AppStore {
     const student = this.data.students.find((s) => s.id === studentId);
     if (!student) return null;
     const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
-    student.progress = applyQuizSubmission(student.progress, chapterId, clampedScore);
+    const next = applyQuizSubmission(student.progress, chapterId, clampedScore);
+    if (student.schoolName) {
+      next.schoolName = student.schoolName;
+    }
+    student.progress = next;
     this.persist();
     return student.progress;
   }
@@ -560,14 +878,18 @@ export class AppStore {
   resetStudentProgress(studentId: string): StudentProgress | null {
     const student = this.data.students.find((s) => s.id === studentId);
     if (!student) return null;
-    student.progress = createEmptyProgress();
+    student.progress = {
+      ...createEmptyProgress(student.schoolName),
+      schoolHistory: student.progress.schoolHistory ?? [],
+    };
     this.persist();
     return student.progress;
   }
 
   adminResetStudentPassword(
     studentId: string,
-    newPassword: string
+    newPassword: string,
+    actorSchoolName?: string
   ): { ok: true } | { ok: false; status: number; error: string } {
     if (typeof newPassword !== 'string' || newPassword.length < 4 || newPassword.length > 64) {
       return { ok: false, status: 400, error: 'Kata sandi baru minimal 4 karakter.' };
@@ -576,19 +898,36 @@ export class AppStore {
     if (!student) {
       return { ok: false, status: 404, error: 'Peserta didik tidak ditemukan.' };
     }
+    if (actorSchoolName !== undefined && !isSameSchool(student.schoolName, actorSchoolName)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Anda tidak memiliki izin mengubah akun peserta didik dari sekolah lain.',
+      };
+    }
     student.passwordHash = hashPassword(newPassword);
     this.persist();
     return { ok: true };
   }
 
-  adminDeleteStudent(studentId: string): boolean {
-    const before = this.data.students.length;
-    this.data.students = this.data.students.filter((s) => s.id !== studentId);
-    if (this.data.students.length !== before) {
-      this.persist();
-      return true;
+  adminDeleteStudent(
+    studentId: string,
+    actorSchoolName?: string
+  ): { ok: true } | { ok: false; status: number; error: string } {
+    const student = this.data.students.find((s) => s.id === studentId);
+    if (!student) {
+      return { ok: false, status: 404, error: 'Peserta didik tidak ditemukan.' };
     }
-    return false;
+    if (actorSchoolName !== undefined && !isSameSchool(student.schoolName, actorSchoolName)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Anda hanya dapat menghapus peserta didik dari sekolah Anda sendiri.',
+      };
+    }
+    this.data.students = this.data.students.filter((s) => s.id !== studentId);
+    this.persist();
+    return { ok: true };
   }
 
   listQuestions(chapterId?: ChapterTarget): QuizQuestion[] {
@@ -692,12 +1031,25 @@ export class AppStore {
     return { filePath: resolved, contentType };
   }
 
+  private toAdminSummary(account: StoredStaffAccount): AdminAccount {
+    return {
+      id: account.id,
+      username: account.username,
+      name: account.name,
+      role: account.role,
+      schoolName: account.schoolName,
+      createdAt: account.createdAt,
+      lastLogin: account.lastLogin,
+    };
+  }
+
   private toSummary(student: StoredStudent): StudentSummary {
     return {
       id: student.id,
       name: student.name,
       username: student.username,
       kelas: student.kelas,
+      schoolName: student.schoolName,
       hasPassword: Boolean(student.passwordHash),
       createdAt: student.createdAt,
       progress: student.progress,

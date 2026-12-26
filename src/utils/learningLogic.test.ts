@@ -140,11 +140,12 @@ test('computeStudentStats computes completion percentage and average score', () 
   assert.equal(stats.level, 2);
 });
 
-test('validateStudentRegistration validates and normalizes input', () => {
+test('validateStudentRegistration validates and normalizes input including required schoolName', () => {
   const ok = validateStudentRegistration({
     name: '  Alya Putri  ',
     username: 'Alya_6A ',
     kelas: ' 6a ',
+    schoolName: '  SDN   1 Sleman ',
     password: 'password123',
   });
   assert.equal(ok.valid, true);
@@ -152,13 +153,34 @@ test('validateStudentRegistration validates and normalizes input', () => {
     assert.equal(ok.normalized.name, 'Alya Putri');
     assert.equal(ok.normalized.username, 'alya_6a');
     assert.equal(ok.normalized.kelas, '6A');
+    assert.equal(ok.normalized.schoolName, 'SDN 1 Sleman');
   }
+
+  const missingSchool = validateStudentRegistration({
+    name: 'Budi',
+    username: 'budi_6b',
+    kelas: '6B',
+    schoolName: '  ',
+    password: 'secret',
+  });
+  assert.equal(missingSchool.valid, false);
+
+  const shortSchool = validateStudentRegistration({
+    name: 'Budi',
+    username: 'budi_6b',
+    kelas: '6B',
+    schoolName: 'SD',
+    password: 'secret',
+  });
+  assert.equal(shortSchool.valid, false);
 
   const badUser = validateStudentRegistration({
     name: 'Budi',
     username: 'budi spaces!',
     kelas: '6B',
+    schoolName: 'SDN 1 Sleman',
     password: 'secret',
   });
   assert.equal(badUser.valid, false);
 });
+

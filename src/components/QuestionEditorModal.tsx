@@ -3,11 +3,18 @@ import { ImageOff, ImagePlus, Link2, Plus, Trash2, X } from 'lucide-react';
 import { masterChapters } from '../data/curriculum';
 import { EXAM_PACKAGES } from '../data/examPackages';
 import { api, type QuestionPayload } from '../services/api';
-import type { ChapterTarget, KategoriStatement, QuestionType, QuizQuestion } from '../types';
+import type {
+  AuthSession,
+  ChapterTarget,
+  KategoriStatement,
+  QuestionType,
+  QuizQuestion,
+} from '../types';
 import { normalizeChapterTarget, sanitizeImageUrl } from '../utils/gasHelpers';
 import { compressImageFile } from '../utils/imageCompression';
 
 interface QuestionEditorModalProps {
+  session?: AuthSession;
   initialQuestion?: QuizQuestion | null;
   defaultChapterId: ChapterTarget;
   onClose: () => void;
@@ -15,6 +22,7 @@ interface QuestionEditorModalProps {
 }
 
 export function QuestionEditorModal({
+  session,
   initialQuestion,
   defaultChapterId,
   onClose,
@@ -85,15 +93,18 @@ export function QuestionEditorModal({
     setUploadingImage(true);
     try {
       const compressed = await compressImageFile(file, 1024, 0.85);
-      const res = await api.uploadImage({
-        base64: compressed.base64,
-        fileName: compressed.fileName,
-        mimeType: compressed.mimeType,
-      });
+      const res = await api.uploadImage(
+        {
+          base64: compressed.base64,
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+        },
+        session
+      );
       setImageUrl(res.imageUrl);
       setManualImageInput(res.imageUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar ke Google Drive.');
+      setError(err instanceof Error ? err.message : 'Gagal mengunggah gambar soal.');
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -169,14 +180,14 @@ export function QuestionEditorModal({
 
     setSaving(true);
     try {
-      await api.upsertQuestion(payload);
+      await api.upsertQuestion(payload, session);
       await onSaved(
         isEditing
-          ? 'Perubahan soal berhasil disimpan ke Google Sheets.'
-          : 'Soal baru berhasil ditambahkan ke Google Sheets.'
+          ? 'Perubahan soal berhasil disimpan.'
+          : 'Soal baru berhasil ditambahkan ke bank soal.'
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan soal ke Google Sheets.');
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan soal.');
     } finally {
       setSaving(false);
     }
@@ -339,10 +350,10 @@ export function QuestionEditorModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 block">
-                  Gambar Soal (Opsional · Google Drive)
+                  Gambar Soal (Opsional)
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Gambar dikompresi otomatis (maks. lebar 1024px) sebelum diunggah ke Google Drive.
+                  Gambar dikompresi otomatis (maks. lebar 1024px) sebelum disimpan.
                 </span>
               </div>
 

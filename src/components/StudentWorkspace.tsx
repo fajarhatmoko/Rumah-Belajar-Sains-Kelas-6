@@ -9,6 +9,7 @@ import {
   Home,
   Medal,
   PieChart,
+  UserCircle,
 } from 'lucide-react';
 import { EXAM_PACKAGES } from '../data/examPackages';
 import { api, type QuizSubmissionPayload } from '../services/api';
@@ -25,18 +26,29 @@ import { ChapterList } from './ChapterList';
 import { ChapterStudy } from './ChapterStudy';
 import { QuizRunner } from './QuizRunner';
 import { StudentHome } from './StudentHome';
+import { StudentProfile } from './StudentProfile';
 import { StudentReport } from './StudentReport';
 import { TopBar, type NavItem } from './TopBar';
 
-export type StudentTab = 'beranda' | 'materi' | 'belajar' | 'kuis' | 'progres' | 'prestasi' | 'evaluasi';
+export type StudentTab =
+  | 'beranda'
+  | 'materi'
+  | 'belajar'
+  | 'kuis'
+  | 'progres'
+  | 'prestasi'
+  | 'evaluasi'
+  | 'profil';
 
 interface StudentWorkspaceProps {
   session: AuthSession;
   bankQuestions: QuizQuestion[];
+  existingSchools?: string[];
   passingScore?: number;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onUpdateProgress: (progress: StudentProgress) => void;
+  onUpdateSessionSchool: (schoolName: string, nextProgress: StudentProgress) => void;
   onSyncCacheData: () => void;
   onLogout: () => void;
 }
@@ -47,15 +59,18 @@ const STUDENT_NAV_ITEMS: NavItem[] = [
   { id: 'progres', label: 'Rapot' },
   { id: 'prestasi', label: 'Lencana' },
   { id: 'evaluasi', label: 'Ujian TKAD' },
+  { id: 'profil', label: 'Profil' },
 ];
 
 export function StudentWorkspace({
   session,
   bankQuestions,
+  existingSchools = [],
   passingScore = 70,
   theme,
   onToggleTheme,
   onUpdateProgress,
+  onUpdateSessionSchool,
   onSyncCacheData,
   onLogout,
 }: StudentWorkspaceProps) {
@@ -65,10 +80,11 @@ export function StudentWorkspace({
   );
   const [selectedExamTarget, setSelectedExamTarget] = useState<ExamTarget | null>(null);
 
-  const progress: StudentProgress = session.progress ?? createEmptyProgress();
+  const progress: StudentProgress = session.progress ?? createEmptyProgress(session.user.schoolName);
   const examScores = getEffectiveExamScores(progress);
   const completedExamCount = getCompletedExamCount(progress);
   const bestExamScore = getBestExamScore(progress);
+  const studentSchool = session.user.schoolName || progress.schoolName || '';
 
   const handleOpenChapter = (chapterId: number) => {
     setSelectedChapterId(chapterId);
@@ -121,8 +137,14 @@ export function StudentWorkspace({
       onUpdateProgress(res.progress);
       onSyncCacheData();
     } else {
-      onUpdateProgress(createEmptyProgress());
+      onUpdateProgress(createEmptyProgress(studentSchool));
     }
+  };
+
+  const handleUpdateSchool = async (nextSchoolName: string) => {
+    const res = await api.updateStudentSchool(session, nextSchoolName);
+    onUpdateSessionSchool(res.schoolName, res.progress);
+    onSyncCacheData();
   };
 
   const topActiveNav =
@@ -150,6 +172,7 @@ export function StudentWorkspace({
           <StudentHome
             studentName={session.user.name}
             studentKelas={session.user.kelas}
+            studentSchool={studentSchool}
             isGuestPreview={session.isGuestPreview}
             progress={progress}
             onOpenChapter={handleOpenChapter}
@@ -195,6 +218,15 @@ export function StudentWorkspace({
 
         {activeTab === 'prestasi' && (
           <BadgeGallery progress={progress} onResetProgress={handleResetProgress} />
+        )}
+
+        {activeTab === 'profil' && (
+          <StudentProfile
+            session={session}
+            progress={progress}
+            existingSchools={existingSchools}
+            onUpdateSchool={handleUpdateSchool}
+          />
         )}
 
         {activeTab === 'evaluasi' &&
@@ -318,7 +350,7 @@ export function StudentWorkspace({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navigasi seluler"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-2 flex items-center justify-around"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1 flex items-center justify-around"
       >
         <button
           type="button"
@@ -379,6 +411,18 @@ export function StudentWorkspace({
         >
           <Flag className="w-4 h-4" />
           <span>Ujian</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSelectMainTab('profil')}
+          className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
+            topActiveNav === 'profil'
+              ? 'text-sky-600 dark:text-sky-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <UserCircle className="w-4 h-4" />
+          <span>Profil</span>
         </button>
       </nav>
     </div>

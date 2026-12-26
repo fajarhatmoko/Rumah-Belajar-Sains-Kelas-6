@@ -11,6 +11,7 @@ import type {
   QuizAnswerDetail,
   QuizQuestion,
   QuizResultRecord,
+  SchoolChangeLog,
   StudentProgress,
   StudentSummary,
 } from '../types';
@@ -34,13 +35,20 @@ import {
   isExamTarget,
   validateStudentRegistration,
 } from '../utils/learningLogic';
+import {
+  collectSchoolChangeLogs,
+  formatSchoolName,
+  isSameSchool,
+  normalizeStaffRole,
+  validateSchoolName,
+} from '../utils/multiSchool';
 
 export const DEFAULT_GAS_URL =
   import.meta.env?.VITE_GAS_WEBAPP_URL?.trim() ||
   'https://script.google.com/macros/s/AKfycbyqhJOSjV8BkeikzCHnO-FbyX9_hxv_ROVrgcJ4mU4emZFMuXCr25UFREhAFHJaG1cw/exec';
 
 const GAS_URL_OVERRIDE_KEY = 'rbs_gas_url_override';
-const GAS_CACHE_KEY = 'rbs_gas_cache_v6';
+const GAS_CACHE_KEY = 'rbs_gas_cache_v7';
 
 export interface QuestionPayload {
   id?: string;
@@ -66,6 +74,7 @@ export interface QuizSubmissionPayload {
   wrongCount: number;
   totalQuestions: number;
   details: QuizAnswerDetail[];
+  schoolName?: string;
 }
 
 export interface UpsertAdminInput {
@@ -73,6 +82,7 @@ export interface UpsertAdminInput {
   username: string;
   name: string;
   role: string;
+  schoolName?: string;
   password?: string;
 }
 
@@ -81,6 +91,7 @@ export interface UpsertStudentInput {
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   password?: string;
   progress?: StudentProgress;
 }
@@ -102,6 +113,18 @@ interface GasEnvelope<T = Record<string, unknown>> {
   settings?: Record<string, unknown>;
 }
 
+function assertMasterAdminAccess(session?: AuthSession): void {
+  if (session && session.role !== 'admin_master') {
+    throw new Error('Akses ditolak. Fitur ini hanya tersedia untuk Admin Master.');
+  }
+}
+
+function assertStaffAccess(session?: AuthSession): void {
+  if (session && session.role !== 'admin_master' && session.role !== 'guru') {
+    throw new Error('Akses ditolak. Masuk sebagai Guru atau Admin Master terlebih dahulu.');
+  }
+}
+
 export function getGasUrl(): string {
   if (typeof window === 'undefined') return DEFAULT_GAS_URL;
   const override = window.localStorage.getItem(GAS_URL_OVERRIDE_KEY);
@@ -117,7 +140,8 @@ export function hasGasUrlOverride(): boolean {
   return Boolean(window.localStorage.getItem(GAS_URL_OVERRIDE_KEY));
 }
 
-export function setGasUrlOverride(rawUrl: string): string {
+export function setGasUrlOverride(rawUrl: string, session?: AuthSession): string {
+  assertMasterAdminAccess(session);
   const check = validateGasUrl(rawUrl);
   if (!check.ok) {
     throw new Error(check.error);
@@ -128,7 +152,8 @@ export function setGasUrlOverride(rawUrl: string): string {
   return check.url;
 }
 
-export function resetGasUrlOverride(): string {
+export function resetGasUrlOverride(session?: AuthSession): string {
+  assertMasterAdminAccess(session);
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(GAS_URL_OVERRIDE_KEY);
   }
@@ -144,14 +169,19 @@ export function readCachedGasData(): GasAllData | null {
     if (!parsed || !Array.isArray(parsed.questions) || !Array.isArray(parsed.students)) {
       return null;
     }
+    const students = parsed.students;
     return {
       admins: Array.isArray(parsed.admins) ? parsed.admins : [],
-      students: parsed.students,
+      students,
       quizResults: Array.isArray(parsed.quizResults)
         ? ensureUniqueQuizResultIds(parsed.quizResults)
         : [],
       questions: parsed.questions,
       settings: normalizeGasSettings(parsed.settings),
+      schoolChangeLogs: collectSchoolChangeLogs(
+        students,
+        Array.isArray(parsed.schoolChangeLogs) ? parsed.schoolChangeLogs : []
+      ),
       syncedAt: typeof parsed.syncedAt === 'string' ? parsed.syncedAt : new Date().toISOString(),
     };
   } catch {
@@ -175,6 +205,7 @@ function updateCachedGasData(updater: (current: GasAllData) => GasAllData): GasA
     quizResults: [],
     questions: buildInitialQuestionBank(),
     settings: { ...DEFAULT_APP_SETTINGS },
+    schoolChangeLogs: [],
     syncedAt: new Date().toISOString(),
   };
   const next = updater(current);
@@ -198,12 +229,12 @@ async function callGas<T = Record<string, unknown>>(
   try {
     parsed = JSON.parse(rawText) as GasEnvelope<T>;
   } catch {
-    throw new Error('Respons dari Google Apps Script bukan format JSON yang valid.');
+    throw new Error('Respons dari server tidak valid. Silakan coba beberapa saat lagi.');
   }
 
   if (!response.ok || parsed.success === false || parsed.ok === false) {
     throw new Error(
-      parsed.error || parsed.message || `Permintaan ke Google Apps Script gagal (${response.status}).`
+      parsed.error || parsed.message || `Permintaan gagal diproses (${response.status}).`
     );
   }
 
@@ -215,9 +246,18 @@ function serializeStudentPayload(input: {
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   password?: string;
   progress: StudentProgress;
 }): Record<string, unknown> {
+  const cleanSchool = formatSchoolName(input.schoolName);
+  const progressWithSchool: StudentProgress = {
+    ...input.progress,
+    ...(cleanSchool ? { schoolName: cleanSchool } : {}),
+    schoolHistory: input.progress.schoolHistory ?? [],
+    updatedAt: input.progress.updatedAt || new Date().toISOString(),
+  };
+
   return {
     student_id: input.id,
     id: input.id,
@@ -225,19 +265,23 @@ function serializeStudentPayload(input: {
     nama_lengkap: input.name.trim(),
     name: input.name.trim(),
     kelas: input.kelas.trim().toUpperCase(),
+    nama_sekolah: cleanSchool,
+    schoolName: cleanSchool,
+    sekolah: cleanSchool,
     ...(input.password ? { password: input.password, pin: input.password } : {}),
-    total_poin: input.progress.xp,
-    level: input.progress.level,
-    bab_selesai: input.progress.completedChapters,
-    completedChapters: input.progress.completedChapters,
-    badges: input.progress.badgesUnlocked,
-    badgesUnlocked: input.progress.badgesUnlocked,
-    quiz_scores: input.progress.quizScores,
-    exam_scores: getEffectiveExamScores(input.progress),
-    eval_score: input.progress.evalScore,
-    last_studied_chapter: input.progress.lastStudiedChapter,
-    progress: input.progress,
-    updated_at: input.progress.updatedAt,
+    total_poin: progressWithSchool.xp,
+    level: progressWithSchool.level,
+    bab_selesai: progressWithSchool.completedChapters,
+    completedChapters: progressWithSchool.completedChapters,
+    badges: progressWithSchool.badgesUnlocked,
+    badgesUnlocked: progressWithSchool.badgesUnlocked,
+    quiz_scores: progressWithSchool.quizScores,
+    exam_scores: getEffectiveExamScores(progressWithSchool),
+    eval_score: progressWithSchool.evalScore,
+    last_studied_chapter: progressWithSchool.lastStudiedChapter,
+    school_history: progressWithSchool.schoolHistory,
+    progress: progressWithSchool,
+    updated_at: progressWithSchool.updatedAt,
   };
 }
 
@@ -277,11 +321,12 @@ function generateId(prefix: string): string {
 }
 
 export const api = {
-  async ping(): Promise<{ ok: boolean; message: string; timestamp: string }> {
+  async ping(session?: AuthSession): Promise<{ ok: boolean; message: string; timestamp: string }> {
+    assertMasterAdminAccess(session);
     const res = await callGas('ping', {});
     return {
       ok: true,
-      message: res.message || 'Terhubung ke Google Sheets & Drive Database',
+      message: res.message || 'Terhubung ke database utama',
       timestamp: res.timestamp || new Date().toISOString(),
     };
   },
@@ -298,17 +343,19 @@ export const api = {
 
       const raw = res.data ?? {};
       const settings = normalizeGasSettings(raw.settings);
-      const admins = Array.isArray(raw.admins) ? raw.admins.map(normalizeGasAdmin) : [];
-      const quizResults = Array.isArray(raw.quizResults)
+      const admins = Array.isArray(raw.admins)
+        ? raw.admins.map((row) => normalizeGasAdmin(row, settings.teacherSchools))
+        : [];
+
+      const rawQuizResults = Array.isArray(raw.quizResults)
         ? ensureUniqueQuizResultIds(
             raw.quizResults.map((row, idx) => normalizeGasQuizResult(row, idx))
           )
         : [];
       const students = Array.isArray(raw.students) ? raw.students.map(normalizeGasStudent) : [];
 
-      // Merge historical quizResults into student progress if sheet row omitted quizScores
       const resultsByStudent = new Map<string, QuizResultRecord[]>();
-      quizResults.forEach((qr) => {
+      rawQuizResults.forEach((qr) => {
         const key = qr.studentId || qr.username;
         if (!key) return;
         const list = resultsByStudent.get(key) ?? [];
@@ -346,6 +393,7 @@ export const api = {
           quizScores: nextScores,
           examScores: nextExamScores,
           evalScore: nextEval,
+          ...(stu.schoolName ? { schoolName: stu.schoolName } : {}),
         };
         nextProgress.badgesUnlocked = computeUnlockedBadges(nextProgress);
         return {
@@ -353,6 +401,23 @@ export const api = {
           progress: nextProgress,
         };
       });
+
+      // Dynamically resolve student current schoolName on quizResults
+      const schoolById = new Map<string, string>();
+      const schoolByUsername = new Map<string, string>();
+      hydratedStudents.forEach((stu) => {
+        if (stu.id) schoolById.set(stu.id, stu.schoolName);
+        if (stu.username) schoolByUsername.set(stu.username.toLowerCase(), stu.schoolName);
+      });
+
+      const quizResults = rawQuizResults.map((qr) => ({
+        ...qr,
+        schoolName:
+          schoolById.get(qr.studentId) ||
+          schoolByUsername.get(qr.username.toLowerCase()) ||
+          qr.schoolName ||
+          '',
+      }));
 
       const sheetQuestions = Array.isArray(raw.questions)
         ? raw.questions
@@ -366,12 +431,15 @@ export const api = {
         settings.deletedQuestionIds
       );
 
+      const schoolChangeLogs = collectSchoolChangeLogs(hydratedStudents);
+
       const normalized: GasAllData = {
         admins,
         students: hydratedStudents,
         quizResults,
         questions,
         settings,
+        schoolChangeLogs,
         syncedAt: new Date().toISOString(),
       };
 
@@ -386,45 +454,176 @@ export const api = {
     }
   },
 
-  async loginAdmin(payload: { username: string; password: string }): Promise<AuthSession> {
+  async loginTeacher(payload: { username: string; password: string }): Promise<AuthSession> {
+    const cleanUsername = payload.username.trim().toLowerCase();
     const res = await callGas<Record<string, unknown>>('loginAdmin', {
-      username: payload.username.trim().toLowerCase(),
+      username: cleanUsername,
       password: payload.password,
     });
 
     const rawAdmin = res.admin ?? (res.data as Record<string, unknown> | undefined) ?? {};
-    const admin = normalizeGasAdmin({
+    let admin = normalizeGasAdmin({
       ...rawAdmin,
-      username: rawAdmin.username ?? payload.username.trim().toLowerCase(),
+      username: rawAdmin.username ?? cleanUsername,
     });
 
+    // Hydrate role & schoolName from full synced state if GAS login payload omitted columns
+    let cached = readCachedGasData();
+    if (!cached || cached.admins.length === 0) {
+      try {
+        const fresh = await this.getAllData();
+        cached = fresh.data;
+      } catch {
+        // Proceed with cached/response data
+      }
+    }
+    const matchedAdmin = cached?.admins.find(
+      (a) => a.username.toLowerCase() === admin.username || (admin.id && a.id === admin.id)
+    );
+    if (matchedAdmin) {
+      admin = {
+        ...matchedAdmin,
+        ...admin,
+        role: rawAdmin.role ? admin.role : matchedAdmin.role,
+        schoolName: admin.schoolName || matchedAdmin.schoolName || cached?.settings.teacherSchools?.[admin.username] || '',
+      };
+    } else if (!admin.schoolName) {
+      admin.schoolName = cached?.settings.teacherSchools?.[admin.username] || '';
+    }
+
+    const staffRole = normalizeStaffRole(admin.role);
+    if (staffRole !== 'guru') {
+      throw new Error(
+        'Akun ini terdaftar sebagai Admin Master. Silakan masuk melalui tab Admin Master.'
+      );
+    }
+
+    const assignedSchool = formatSchoolName(admin.schoolName);
+    if (!assignedSchool) {
+      throw new Error(
+        'Akun Guru ini belum ditautkan ke nama sekolah. Hubungi Admin Master untuk mengatur sekolah Anda.'
+      );
+    }
+
     return {
-      token: String(res.data?.token ?? `gas_admin_${admin.id || admin.username}`),
-      role: 'admin',
+      token: String(res.data?.token ?? `gas_guru_${admin.id || admin.username}`),
+      role: 'guru',
       user: {
-        id: admin.id || `adm_${admin.username}`,
-        name: admin.name || 'Administrator / Guru',
+        id: admin.id || `guru_${admin.username}`,
+        name: admin.name || 'Guru Sekolah',
         username: admin.username,
-        adminRole: admin.role,
+        schoolName: assignedSchool,
+        adminRole: 'guru',
       },
     };
   },
 
-  async upsertAdmin(input: UpsertAdminInput): Promise<AdminAccount> {
+  async loginMasterAdmin(payload: { username: string; password: string }): Promise<AuthSession> {
+    const cleanUsername = payload.username.trim().toLowerCase();
+    const res = await callGas<Record<string, unknown>>('loginAdmin', {
+      username: cleanUsername,
+      password: payload.password,
+    });
+
+    const rawAdmin = res.admin ?? (res.data as Record<string, unknown> | undefined) ?? {};
+    let admin = normalizeGasAdmin({
+      ...rawAdmin,
+      username: rawAdmin.username ?? cleanUsername,
+    });
+
+    let cached = readCachedGasData();
+    if (!cached || cached.admins.length === 0) {
+      try {
+        const fresh = await this.getAllData();
+        cached = fresh.data;
+      } catch {
+        // Ignore fallback failure
+      }
+    }
+    const matchedAdmin = cached?.admins.find(
+      (a) => a.username.toLowerCase() === admin.username || (admin.id && a.id === admin.id)
+    );
+    if (matchedAdmin && !rawAdmin.role) {
+      admin = { ...matchedAdmin, ...admin, role: matchedAdmin.role };
+    }
+
+    const staffRole = normalizeStaffRole(admin.role);
+    if (staffRole === 'guru') {
+      throw new Error(
+        'Akun Guru tidak memiliki akses Admin Master. Silakan masuk melalui tab Login Guru.'
+      );
+    }
+
+    return {
+      token: String(res.data?.token ?? `gas_master_${admin.id || admin.username}`),
+      role: 'admin_master',
+      user: {
+        id: admin.id || `adm_${admin.username}`,
+        name: admin.name || 'Admin Master',
+        username: admin.username,
+        adminRole: admin.role || 'admin_master',
+      },
+    };
+  },
+
+  async upsertAdmin(input: UpsertAdminInput, session?: AuthSession): Promise<AdminAccount> {
+    assertMasterAdminAccess(session);
     const id = input.id?.trim() || generateId('ADM');
+    const cleanUsername = input.username.trim().toLowerCase();
+    const normalizedRole = normalizeStaffRole(input.role);
+    let cleanSchool = formatSchoolName(input.schoolName);
+
+    if (normalizedRole === 'guru') {
+      const check = validateSchoolName(cleanSchool);
+      if (!check.valid) {
+        throw new Error(check.error);
+      }
+      cleanSchool = check.normalized;
+    } else {
+      cleanSchool = '';
+    }
+
     const payload = {
       admin_id: id,
       id,
-      username: input.username.trim().toLowerCase(),
+      username: cleanUsername,
       nama_lengkap: input.name.trim(),
       name: input.name.trim(),
-      role: input.role.trim() || 'guru',
+      role: normalizedRole,
+      nama_sekolah: cleanSchool,
+      schoolName: cleanSchool,
+      sekolah: cleanSchool,
       ...(input.password?.trim() ? { password: input.password.trim() } : {}),
     };
 
     const res = await callGas<Record<string, unknown>>('upsertAdmin', payload);
     const rawAdmin = res.admin ?? res.data ?? payload;
-    const saved = normalizeGasAdmin({ ...payload, ...rawAdmin });
+    const saved = normalizeGasAdmin({
+      ...payload,
+      ...rawAdmin,
+      role: normalizedRole,
+      nama_sekolah: cleanSchool,
+      schoolName: cleanSchool,
+    });
+
+    const cachedBefore = readCachedGasData();
+    if (cachedBefore) {
+      const nextTeacherSchools = { ...(cachedBefore.settings.teacherSchools ?? {}) };
+      if (normalizedRole === 'guru' && cleanSchool) {
+        nextTeacherSchools[cleanUsername] = cleanSchool;
+      } else {
+        delete nextTeacherSchools[cleanUsername];
+      }
+      await this.saveSettings(
+        {
+          ...cachedBefore.settings,
+          teacherSchools: nextTeacherSchools,
+        },
+        session
+      ).catch(() => {
+        // Keep local cache updated even if settings call encounters transient issue
+      });
+    }
 
     updateCachedGasData((cur) => {
       const exists = cur.admins.some((a) => a.id === saved.id || a.username === saved.username);
@@ -437,12 +636,21 @@ export const api = {
     return saved;
   },
 
-  async deleteAdmin(adminId: string): Promise<{ ok: boolean }> {
+  async deleteAdmin(adminId: string, session?: AuthSession): Promise<{ ok: boolean }> {
+    assertMasterAdminAccess(session);
+    const targetAdmin = readCachedGasData()?.admins.find((a) => a.id === adminId);
     await callGas('deleteAdmin', { admin_id: adminId, id: adminId });
-    updateCachedGasData((cur) => ({
-      ...cur,
-      admins: cur.admins.filter((a) => a.id !== adminId),
-    }));
+    updateCachedGasData((cur) => {
+      const nextTeacherSchools = { ...(cur.settings.teacherSchools ?? {}) };
+      if (targetAdmin?.username) {
+        delete nextTeacherSchools[targetAdmin.username.toLowerCase()];
+      }
+      return {
+        ...cur,
+        admins: cur.admins.filter((a) => a.id !== adminId),
+        settings: { ...cur.settings, teacherSchools: nextTeacherSchools },
+      };
+    });
     return { ok: true };
   },
 
@@ -456,6 +664,20 @@ export const api = {
     const rawStudent = res.student ?? (res.data as Record<string, unknown> | undefined) ?? {};
     const student = normalizeGasStudent(rawStudent);
 
+    // Enrich schoolName from cached synced student if GAS login endpoint returned partial columns
+    const cachedStudent = readCachedGasData()?.students.find(
+      (s) => s.id === student.id || s.username === student.username
+    );
+    const resolvedSchool = student.schoolName || cachedStudent?.schoolName || '';
+    const resolvedProgress: StudentProgress = {
+      ...student.progress,
+      ...(resolvedSchool ? { schoolName: resolvedSchool } : {}),
+      schoolHistory:
+        (student.progress.schoolHistory?.length ?? 0) > 0
+          ? student.progress.schoolHistory
+          : cachedStudent?.progress.schoolHistory ?? [],
+    };
+
     return {
       token: String(res.data?.token ?? `gas_stu_${student.id || student.username}`),
       role: 'student',
@@ -464,8 +686,9 @@ export const api = {
         name: student.name,
         username: student.username,
         kelas: student.kelas,
+        schoolName: resolvedSchool,
       },
-      progress: student.progress,
+      progress: resolvedProgress,
     };
   },
 
@@ -473,6 +696,7 @@ export const api = {
     name: string;
     username: string;
     kelas: string;
+    schoolName: string;
     password: string;
   }): Promise<AuthSession> {
     const check = validateStudentRegistration(payload);
@@ -482,7 +706,7 @@ export const api = {
 
     const cached = readCachedGasData();
     if (cached && !cached.settings.allowStudentRegistration) {
-      throw new Error('Pendaftaran mandiri siswa sedang dinonaktifkan oleh Admin.');
+      throw new Error('Pendaftaran mandiri peserta didik sedang dinonaktifkan.');
     }
     if (
       cached?.students.some((s) => s.username.toLowerCase() === check.normalized.username)
@@ -494,8 +718,9 @@ export const api = {
       name: check.normalized.name,
       username: check.normalized.username,
       kelas: check.normalized.kelas,
+      schoolName: check.normalized.schoolName,
       password: check.normalized.password,
-      progress: createEmptyProgress(),
+      progress: createEmptyProgress(check.normalized.schoolName),
     });
 
     return {
@@ -506,53 +731,164 @@ export const api = {
         name: student.name,
         username: student.username,
         kelas: student.kelas,
+        schoolName: student.schoolName,
       },
       progress: student.progress,
     };
   },
 
-  async upsertStudent(input: UpsertStudentInput): Promise<StudentSummary> {
+  async upsertStudent(input: UpsertStudentInput, session?: AuthSession): Promise<StudentSummary> {
+    const cached = readCachedGasData();
+    const existingStudent = input.id
+      ? cached?.students.find((s) => s.id === input.id)
+      : undefined;
+
+    let effectiveSchool = formatSchoolName(input.schoolName);
+
+    if (session?.role === 'guru') {
+      const teacherSchool = formatSchoolName(session.user.schoolName);
+      if (!teacherSchool) {
+        throw new Error('Akun Guru belum memiliki sekolah yang ditetapkan.');
+      }
+      if (existingStudent && !isSameSchool(existingStudent.schoolName, teacherSchool)) {
+        throw new Error('Anda hanya dapat mengelola peserta didik dari sekolah Anda sendiri.');
+      }
+      if (effectiveSchool && !isSameSchool(effectiveSchool, teacherSchool)) {
+        throw new Error('Guru hanya dapat mendaftarkan peserta didik di sekolah yang sama.');
+      }
+      effectiveSchool = teacherSchool;
+    }
+
+    if (!existingStudent || effectiveSchool) {
+      const schoolCheck = validateSchoolName(effectiveSchool);
+      if (!schoolCheck.valid) {
+        throw new Error(schoolCheck.error);
+      }
+      effectiveSchool = schoolCheck.normalized;
+    }
+
     const id = input.id?.trim() || generateId('STU');
-    const progress = input.progress ?? createEmptyProgress();
+    const baseProgress = input.progress ?? existingStudent?.progress ?? createEmptyProgress(effectiveSchool);
+
+    // Record school change log when staff updates a student's school
+    const previousSchool = formatSchoolName(existingStudent?.schoolName);
+    let nextHistory = baseProgress.schoolHistory ?? [];
+    if (
+      existingStudent &&
+      session &&
+      (session.role === 'admin_master' || session.role === 'guru') &&
+      effectiveSchool &&
+      !isSameSchool(previousSchool, effectiveSchool)
+    ) {
+      const log: SchoolChangeLog = {
+        id: generateId('SCH'),
+        studentId: existingStudent.id,
+        studentName: input.name.trim(),
+        username: input.username.trim().toLowerCase(),
+        previousSchool: previousSchool || 'Belum Diisi',
+        newSchool: effectiveSchool,
+        changedAt: new Date().toISOString(),
+        changedBy: session.role,
+      };
+      nextHistory = [log, ...nextHistory];
+    }
+
+    const nextProgress: StudentProgress = {
+      ...baseProgress,
+      ...(effectiveSchool ? { schoolName: effectiveSchool } : {}),
+      schoolHistory: nextHistory,
+      updatedAt: new Date().toISOString(),
+    };
+
     const payload = serializeStudentPayload({
       id,
       name: input.name,
       username: input.username,
       kelas: input.kelas,
+      schoolName: effectiveSchool,
       password: input.password,
-      progress,
+      progress: nextProgress,
     });
 
     const res = await callGas<Record<string, unknown>>('upsertStudent', payload);
     const rawStudent = res.student ?? res.data ?? payload;
-    const saved = normalizeGasStudent({ ...payload, ...rawStudent });
+    const saved = normalizeGasStudent({
+      ...payload,
+      ...rawStudent,
+      nama_sekolah: effectiveSchool,
+      schoolName: effectiveSchool,
+      progress: nextProgress,
+    });
 
     updateCachedGasData((cur) => {
       const exists = cur.students.some((s) => s.id === saved.id);
       const students = exists
         ? cur.students.map((s) => (s.id === saved.id ? saved : s))
         : [saved, ...cur.students];
-      return { ...cur, students };
+      const quizResults = cur.quizResults.map((qr) =>
+        qr.studentId === saved.id || qr.username.toLowerCase() === saved.username.toLowerCase()
+          ? { ...qr, schoolName: saved.schoolName }
+          : qr
+      );
+      return {
+        ...cur,
+        students,
+        quizResults,
+        schoolChangeLogs: collectSchoolChangeLogs(students),
+      };
     });
 
     return saved;
   },
 
   async bulkUpsertStudents(
-    rows: Array<{ name: string; username: string; kelas: string; password: string }>
+    rows: Array<{
+      name: string;
+      username: string;
+      kelas: string;
+      schoolName: string;
+      password: string;
+    }>,
+    session?: AuthSession
   ): Promise<{ students: StudentSummary[]; count: number }> {
     const existing = readCachedGasData()?.students ?? [];
     const byUsername = new Map(existing.map((s) => [s.username.toLowerCase(), s]));
 
     const payloads = rows.map((row) => {
       const prev = byUsername.get(row.username.toLowerCase());
+      let resolvedSchool = formatSchoolName(row.schoolName);
+
+      if (session?.role === 'guru') {
+        const teacherSchool = formatSchoolName(session.user.schoolName);
+        if (!teacherSchool) {
+          throw new Error('Akun Guru belum ditautkan ke sekolah.');
+        }
+        if (prev && prev.schoolName && !isSameSchool(prev.schoolName, teacherSchool)) {
+          throw new Error(
+            `Peserta didik "${row.username}" terdaftar di sekolah lain dan tidak dapat diubah oleh Guru.`
+          );
+        }
+        resolvedSchool = teacherSchool;
+      } else {
+        const schoolCheck = validateSchoolName(resolvedSchool);
+        if (!schoolCheck.valid) {
+          throw new Error(`Baris "${row.name}": ${schoolCheck.error}`);
+        }
+        resolvedSchool = schoolCheck.normalized;
+      }
+
+      const prevProgress = prev?.progress ?? createEmptyProgress(resolvedSchool);
       return serializeStudentPayload({
         id: prev?.id ?? generateId('STU'),
         name: row.name,
         username: row.username,
         kelas: row.kelas,
+        schoolName: resolvedSchool,
         password: row.password,
-        progress: prev?.progress ?? createEmptyProgress(),
+        progress: {
+          ...prevProgress,
+          schoolName: resolvedSchool,
+        },
       });
     });
 
@@ -562,38 +898,116 @@ export const api = {
     updateCachedGasData((cur) => {
       const map = new Map(cur.students.map((s) => [s.username.toLowerCase(), s]));
       normalizedRows.forEach((stu) => map.set(stu.username.toLowerCase(), stu));
-      return { ...cur, students: Array.from(map.values()) };
+      const students = Array.from(map.values());
+      return {
+        ...cur,
+        students,
+        schoolChangeLogs: collectSchoolChangeLogs(students),
+      };
     });
 
     return { students: normalizedRows, count: normalizedRows.length };
   },
 
-  async deleteStudent(studentId: string): Promise<{ ok: boolean }> {
+  async deleteStudent(studentId: string, session?: AuthSession): Promise<{ ok: boolean }> {
+    if (session?.role === 'guru') {
+      const stu = readCachedGasData()?.students.find((s) => s.id === studentId);
+      if (!stu || !isSameSchool(stu.schoolName, session.user.schoolName)) {
+        throw new Error('Akses ditolak. Anda hanya dapat menghapus peserta didik dari sekolah Anda.');
+      }
+    }
     await callGas('deleteStudent', { student_id: studentId, id: studentId });
-    updateCachedGasData((cur) => ({
-      ...cur,
-      students: cur.students.filter((s) => s.id !== studentId),
-    }));
+    updateCachedGasData((cur) => {
+      const students = cur.students.filter((s) => s.id !== studentId);
+      return {
+        ...cur,
+        students,
+        schoolChangeLogs: collectSchoolChangeLogs(students),
+      };
+    });
     return { ok: true };
+  },
+
+  async updateStudentSchool(
+    session: AuthSession,
+    nextSchoolRaw: string
+  ): Promise<{ schoolName: string; progress: StudentProgress; log: SchoolChangeLog | null }> {
+    if (session.role !== 'student' || session.isGuestPreview) {
+      throw new Error('Hanya peserta didik terdaftar yang dapat mengubah nama sekolah profil.');
+    }
+    const check = validateSchoolName(nextSchoolRaw);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+
+    const cachedStudent = readCachedGasData()?.students.find(
+      (s) => s.id === session.user.id || s.username === session.user.username
+    );
+    const currentSchool = formatSchoolName(
+      cachedStudent?.schoolName || session.user.schoolName || session.progress?.schoolName
+    );
+    const baseProgress = cachedStudent?.progress ?? session.progress ?? createEmptyProgress(check.normalized);
+
+    let log: SchoolChangeLog | null = null;
+    const existingHistory = baseProgress.schoolHistory ?? [];
+    if (!isSameSchool(currentSchool, check.normalized)) {
+      log = {
+        id: generateId('SCH'),
+        studentId: session.user.id,
+        studentName: cachedStudent?.name ?? session.user.name,
+        username: cachedStudent?.username ?? session.user.username,
+        previousSchool: currentSchool || 'Belum Diisi',
+        newSchool: check.normalized,
+        changedAt: new Date().toISOString(),
+        changedBy: 'student',
+      };
+    }
+
+    const nextProgress: StudentProgress = {
+      ...baseProgress,
+      schoolName: check.normalized,
+      schoolHistory: log ? [log, ...existingHistory] : existingHistory,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.upsertStudent({
+      id: session.user.id,
+      name: cachedStudent?.name ?? session.user.name,
+      username: cachedStudent?.username ?? session.user.username,
+      kelas: cachedStudent?.kelas ?? session.user.kelas ?? '6A',
+      schoolName: check.normalized,
+      progress: nextProgress,
+    });
+
+    return {
+      schoolName: check.normalized,
+      progress: nextProgress,
+      log,
+    };
   },
 
   async updateStudentChapter(
     session: AuthSession,
     chapterId: number
   ): Promise<{ progress: StudentProgress }> {
-    const currentProgress = session.progress ?? createEmptyProgress();
+    const cachedStudent = readCachedGasData()?.students.find((s) => s.id === session.user.id);
+    const currentSchool = formatSchoolName(
+      cachedStudent?.schoolName || session.user.schoolName || session.progress?.schoolName
+    );
+    const currentProgress = session.progress ?? createEmptyProgress(currentSchool);
     const nextProgress: StudentProgress = {
       ...currentProgress,
+      ...(currentSchool ? { schoolName: currentSchool } : {}),
       lastStudiedChapter: chapterId,
       updatedAt: new Date().toISOString(),
     };
 
-    const cachedStudent = readCachedGasData()?.students.find((s) => s.id === session.user.id);
     await this.upsertStudent({
       id: session.user.id,
       name: cachedStudent?.name ?? session.user.name,
       username: cachedStudent?.username ?? session.user.username,
       kelas: cachedStudent?.kelas ?? session.user.kelas ?? '6A',
+      schoolName: currentSchool,
       progress: nextProgress,
     });
 
@@ -604,12 +1018,23 @@ export const api = {
     session: AuthSession,
     submission: QuizSubmissionPayload
   ): Promise<{ progress: StudentProgress; result: QuizResultRecord }> {
-    const currentProgress = session.progress ?? createEmptyProgress();
+    const cachedStudent = readCachedGasData()?.students.find((s) => s.id === session.user.id);
+    const studentSchool = formatSchoolName(
+      submission.schoolName ||
+        cachedStudent?.schoolName ||
+        session.user.schoolName ||
+        session.progress?.schoolName
+    );
+    const currentProgress = session.progress ?? createEmptyProgress(studentSchool);
     const nextProgress = applyQuizSubmission(
       currentProgress,
       submission.chapterId,
       submission.score
     );
+    if (studentSchool) {
+      nextProgress.schoolName = studentSchool;
+    }
+
     const submittedAt = new Date().toISOString();
     const resultId = generateId('RES');
 
@@ -621,6 +1046,9 @@ export const api = {
       username: session.user.username,
       nama_lengkap: session.user.name,
       kelas: session.user.kelas ?? '6A',
+      nama_sekolah: studentSchool,
+      schoolName: studentSchool,
+      sekolah: studentSchool,
       chapter_id: submission.chapterId,
       chapterId: submission.chapterId,
       chapter_title: submission.chapterTitle,
@@ -651,7 +1079,13 @@ export const api = {
     const record = normalizeGasQuizResult(payload);
     updateCachedGasData((cur) => {
       const students = cur.students.map((s) =>
-        s.id === session.user.id ? { ...s, progress: nextProgress } : s
+        s.id === session.user.id
+          ? {
+              ...s,
+              schoolName: studentSchool || s.schoolName,
+              progress: nextProgress,
+            }
+          : s
       );
       return {
         ...cur,
@@ -664,22 +1098,34 @@ export const api = {
   },
 
   async resetStudentProgress(session: AuthSession): Promise<{ progress: StudentProgress }> {
-    const empty = createEmptyProgress();
+    const cachedStudent = readCachedGasData()?.students.find((s) => s.id === session.user.id);
+    const currentSchool = formatSchoolName(
+      cachedStudent?.schoolName || session.user.schoolName || session.progress?.schoolName
+    );
+    const empty: StudentProgress = {
+      ...createEmptyProgress(currentSchool),
+      schoolHistory: cachedStudent?.progress.schoolHistory ?? session.progress?.schoolHistory ?? [],
+    };
     await this.upsertStudent({
       id: session.user.id,
       name: session.user.name,
       username: session.user.username,
       kelas: session.user.kelas ?? '6A',
+      schoolName: currentSchool,
       progress: empty,
     });
     return { progress: empty };
   },
 
-  async uploadImage(input: {
-    base64: string;
-    fileName: string;
-    mimeType: string;
-  }): Promise<{ imageUrl: string }> {
+  async uploadImage(
+    input: {
+      base64: string;
+      fileName: string;
+      mimeType: string;
+    },
+    session?: AuthSession
+  ): Promise<{ imageUrl: string }> {
+    assertStaffAccess(session);
     const res = await callGas<Record<string, unknown>>('uploadImage', {
       base64: input.base64,
       fileName: input.fileName,
@@ -696,12 +1142,16 @@ export const api = {
 
     const safeUrl = sanitizeImageUrl(rawUrl);
     if (!safeUrl) {
-      throw new Error('URL gambar dari Google Drive tidak valid atau kosong.');
+      throw new Error('URL gambar tidak valid atau kosong.');
     }
     return { imageUrl: safeUrl };
   },
 
-  async upsertQuestion(payload: QuestionPayload): Promise<{ question: QuizQuestion }> {
+  async upsertQuestion(
+    payload: QuestionPayload,
+    session?: AuthSession
+  ): Promise<{ question: QuizQuestion }> {
+    assertStaffAccess(session);
     const id = payload.id?.trim() || generateId('q_custom');
     const serialized = serializeQuestionPayload(id, payload);
     const res = await callGas<Record<string, unknown>>('upsertQuestion', serialized);
@@ -731,14 +1181,24 @@ export const api = {
     return { question: saved };
   },
 
-  async deleteQuestion(questionId: string, currentSettings?: AppSettings): Promise<{ ok: boolean }> {
+  async deleteQuestion(
+    questionId: string,
+    currentSettings?: AppSettings,
+    session?: AuthSession
+  ): Promise<{ ok: boolean }> {
+    assertStaffAccess(session);
     await callGas('deleteQuestion', { id: questionId, question_id: questionId });
 
     const isDefaultBuiltIn = buildInitialQuestionBank().some((q) => q.id === questionId);
     if (isDefaultBuiltIn) {
       const baseSettings = currentSettings ?? readCachedGasData()?.settings ?? DEFAULT_APP_SETTINGS;
       const nextDeleted = Array.from(new Set([...baseSettings.deletedQuestionIds, questionId]));
-      await this.saveSettings({ ...baseSettings, deletedQuestionIds: nextDeleted });
+      const nextSettings = { ...baseSettings, deletedQuestionIds: nextDeleted };
+      if (!session || session.role === 'admin_master') {
+        await this.saveSettings(nextSettings, session);
+      } else {
+        updateCachedGasData((cur) => ({ ...cur, settings: nextSettings }));
+      }
     }
 
     updateCachedGasData((cur) => ({
@@ -748,7 +1208,11 @@ export const api = {
     return { ok: true };
   },
 
-  async saveSettings(settings: AppSettings): Promise<{ settings: AppSettings }> {
+  async saveSettings(
+    settings: AppSettings,
+    session?: AuthSession
+  ): Promise<{ settings: AppSettings }> {
+    assertMasterAdminAccess(session);
     const normalized = normalizeGasSettings(settings);
     await callGas('saveSettings', {
       ...normalized,
@@ -757,6 +1221,7 @@ export const api = {
       kkm: normalized.passingScore,
       izinkan_daftar: normalized.allowStudentRegistration,
       soal_dihapus: normalized.deletedQuestionIds,
+      sekolah_guru: normalized.teacherSchools ?? {},
     });
 
     updateCachedGasData((cur) => ({

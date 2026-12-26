@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LoginPortal } from './components/LoginPortal';
 import { StudentWorkspace } from './components/StudentWorkspace';
@@ -12,6 +12,7 @@ import type {
   StudentProgress,
 } from './types';
 import { createEmptyProgress, DEFAULT_APP_SETTINGS } from './utils/gasHelpers';
+import { collectSchoolChangeLogs, getAvailableSchools } from './utils/multiSchool';
 
 function getInitialTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
@@ -30,8 +31,9 @@ function createGuestSession(): AuthSession {
       name: 'Siswa Pratinjau',
       username: 'tamu',
       kelas: '6',
+      schoolName: 'SDN Pratinjau',
     },
-    progress: createEmptyProgress(),
+    progress: createEmptyProgress('SDN Pratinjau'),
   };
 }
 
@@ -44,6 +46,7 @@ function createInitialDbState(): GasAllData {
     quizResults: [],
     questions: buildInitialQuestionBank(),
     settings: { ...DEFAULT_APP_SETTINGS },
+    schoolChangeLogs: [],
     syncedAt: '',
   };
 }
@@ -100,11 +103,22 @@ export default function App() {
     refreshData();
   }, [refreshData]);
 
+  const existingSchools = useMemo(
+    () => getAvailableSchools(dbData.students, dbData.admins),
+    [dbData.students, dbData.admins]
+  );
+
+  const schoolChangeLogs = useMemo(
+    () => collectSchoolChangeLogs(dbData.students, dbData.schoolChangeLogs ?? []),
+    [dbData.students, dbData.schoolChangeLogs]
+  );
+
   const authStatus: AuthStatusResponse = {
     connected,
     source: connected ? 'gas' : 'cache',
     studentCount: dbData.students.length,
     adminCount: dbData.admins.length,
+    schoolCount: existingSchools.length,
     lastSyncedAt: dbData.syncedAt || null,
   };
 
@@ -116,12 +130,27 @@ export default function App() {
     setSession((prev) => (prev ? { ...prev, progress: nextProgress } : prev));
   };
 
+  const handleUpdateSessionSchool = (schoolName: string, nextProgress: StudentProgress) => {
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            user: { ...prev.user, schoolName },
+            progress: nextProgress,
+          }
+        : prev
+    );
+  };
+
   const handleLogout = () => {
     setSession(null);
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState(null, '', '/');
+    }
     refreshData();
   };
 
-  if (session?.role === 'admin') {
+  if (session?.role === 'admin_master' || session?.role === 'guru') {
     return (
       <AdminDashboard
         session={session}
@@ -130,6 +159,7 @@ export default function App() {
         quizResults={dbData.quizResults}
         questions={dbData.questions}
         settings={dbData.settings}
+        schoolChangeLogs={schoolChangeLogs}
         connected={connected}
         lastSyncedAt={dbData.syncedAt || null}
         syncing={syncing}
@@ -147,10 +177,12 @@ export default function App() {
       <StudentWorkspace
         session={session}
         bankQuestions={dbData.questions}
+        existingSchools={existingSchools}
         passingScore={dbData.settings.passingScore}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onUpdateProgress={handleUpdateProgress}
+        onUpdateSessionSchool={handleUpdateSessionSchool}
         onSyncCacheData={syncFromCache}
         onLogout={handleLogout}
       />
@@ -168,6 +200,7 @@ export default function App() {
         <LoginPortal
           authStatus={authStatus}
           schoolName={dbData.settings.schoolName}
+          existingSchools={existingSchools}
           allowStudentRegistration={dbData.settings.allowStudentRegistration}
           onAuthenticated={(nextSession) => setSession(nextSession)}
           onRefreshData={refreshData}

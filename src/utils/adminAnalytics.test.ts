@@ -27,6 +27,7 @@ function makeStudent(
     name,
     username: id,
     kelas,
+    schoolName: 'SDN 1 Sleman',
     hasPassword: true,
     createdAt: '2026-01-01T00:00:00.000Z',
     progress,

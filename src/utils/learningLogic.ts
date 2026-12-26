@@ -227,6 +227,7 @@ export interface StudentRegistrationInput {
   name: string;
   username: string;
   kelas: string;
+  schoolName: string;
   password: string;
 }
 
@@ -236,6 +237,9 @@ export function validateStudentRegistration(
   const name = input.name.trim();
   const username = input.username.trim().toLowerCase();
   const kelas = input.kelas.trim().toUpperCase();
+  const schoolName = String(input.schoolName ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
   const password = input.password;
 
   if (name.length < 2 || name.length > 60) {
@@ -250,12 +254,19 @@ export function validateStudentRegistration(
   if (kelas.length < 1 || kelas.length > 16) {
     return { valid: false, error: 'Kelas harus diisi (contoh: 6A).' };
   }
+  if (schoolName.length < 3 || schoolName.length > 100) {
+    return {
+      valid: false,
+      error: 'Nama sekolah wajib diisi (minimal 3 karakter, contoh: SDN 1 Sleman).',
+    };
+  }
   if (password.length < 4 || password.length > 64) {
     return { valid: false, error: 'Kata sandi minimal 4 karakter.' };
   }
 
   return {
     valid: true,
-    normalized: { name, username, kelas, password },
+    normalized: { name, username, kelas, schoolName, password },
   };
 }
+

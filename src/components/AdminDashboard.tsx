@@ -1,12 +1,13 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Award,
   BookOpen,
-  CheckCircle2,
+  Building2,
   Database,
   Download,
   Eye,
   FileSpreadsheet,
+  History,
   ImageOff,
   KeyRound,
   LayoutDashboard,
@@ -40,6 +41,7 @@ import type {
   QuestionType,
   QuizQuestion,
   QuizResultRecord,
+  SchoolChangeLog,
   StudentSummary,
 } from '../types';
 import { parseStudentImportText } from '../utils/gasHelpers';
@@ -50,11 +52,22 @@ import {
   getEffectiveExamScores,
   isExamTarget,
 } from '../utils/learningLogic';
+import {
+  canAccessStaffTab,
+  computeSchoolSummaries,
+  formatSchoolName,
+  getAvailableSchools,
+  getStaffRoleLabel,
+  isSameSchool,
+  normalizeStaffRole,
+  resolveRestrictedTabFromLocation,
+  scopeQuizResultsForSession,
+  scopeStudentsForSession,
+  type StaffDashboardTab,
+} from '../utils/multiSchool';
 import { AdminAnalyticsCharts } from './AdminAnalyticsCharts';
 import { QuestionEditorModal } from './QuestionEditorModal';
 import { TopBar, type NavItem } from './TopBar';
-
-type AdminTab = 'overview' | 'students' | 'questions' | 'settings';
 
 interface AdminDashboardProps {
   session: AuthSession;
@@ -63,6 +76,7 @@ interface AdminDashboardProps {
   quizResults: QuizResultRecord[];
   questions: QuizQuestion[];
   settings: AppSettings;
+  schoolChangeLogs: SchoolChangeLog[];
   connected: boolean;
   lastSyncedAt: string | null;
   syncing: boolean;
@@ -73,11 +87,18 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-const ADMIN_NAV_ITEMS: NavItem[] = [
+const ADMIN_MASTER_NAV_ITEMS: NavItem[] = [
+  { id: 'overview', label: 'Ringkasan' },
+  { id: 'schools', label: 'Sekolah' },
+  { id: 'students', label: 'Peserta Didik' },
+  { id: 'questions', label: 'Soal per Bab' },
+  { id: 'settings', label: 'Pengaturan & Database' },
+];
+
+const TEACHER_NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Ringkasan' },
   { id: 'students', label: 'Peserta Didik' },
   { id: 'questions', label: 'Soal per Bab' },
-  { id: 'settings', label: 'Pengaturan' },
 ];
 
 function getQuestionTypeLabel(type: QuestionType): string {
@@ -116,6 +137,7 @@ export function AdminDashboard({
   quizResults,
   questions,
   settings,
+  schoolChangeLogs,
   connected,
   lastSyncedAt,
   syncing,
@@ -125,14 +147,119 @@ export function AdminDashboard({
   onSyncFromCache,
   onLogout,
 }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
-  const [error, setError] = useState<string | null>(null);
+  const isMasterAdmin = session.role === 'admin_master';
+  const isTeacher = session.role === 'guru';
+  const teacherSchool = formatSchoolName(session.user.schoolName);
+
+  const navItems = isMasterAdmin ? ADMIN_MASTER_NAV_ITEMS : TEACHER_NAV_ITEMS;
+
+  const [initialLocationCheck] = useState(() => {
+    if (typeof window === 'undefined') {
+      return { tab: 'overview' as StaffDashboardTab, deniedAttempt: false };
+    }
+    return resolveRestrictedTabFromLocation(
+      session.role,
+      window.location.search,
+      window.location.pathname,
+      window.location.hash
+    );
+  });
+
+  const [activeTab, setActiveTab] = useState<StaffDashboardTab>(initialLocationCheck.tab);
+  const [error, setError] = useState<string | null>(() =>
+    initialLocationCheck.deniedAttempt
+      ? 'Akses ditolak. Menu Pengaturan, Database, dan Data Lintas Sekolah hanya dapat diakses oleh Admin Master.'
+      : null
+  );
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Enforce URL guard on mount & browser back/forward navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (initialLocationCheck.deniedAttempt) {
+      window.history.replaceState(null, '', '/?tab=overview');
+    }
+
+    const handlePopState = () => {
+      const check = resolveRestrictedTabFromLocation(
+        session.role,
+        window.location.search,
+        window.location.pathname,
+        window.location.hash
+      );
+      setActiveTab(check.tab);
+      if (check.deniedAttempt) {
+        setError(
+          'Akses ditolak. Menu Pengaturan, Database, dan Data Lintas Sekolah hanya dapat diakses oleh Admin Master.'
+        );
+        window.history.replaceState(null, '', '/?tab=overview');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handlePopState);
+    };
+  }, [session.role, initialLocationCheck.deniedAttempt]);
+
+  const handleSelectTab = (nextTab: StaffDashboardTab) => {
+    if (!canAccessStaffTab(session.role, nextTab)) {
+      setError(
+        'Akses ditolak. Menu Pengaturan, Database, dan Data Lintas Sekolah hanya dapat diakses oleh Admin Master.'
+      );
+      setActiveTab('overview');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/?tab=overview');
+      }
+      return;
+    }
+
+    setError(null);
+    setActiveTab(nextTab);
+    if (nextTab === 'settings') {
+      setSettingsForm({ ...settings });
+    }
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `/?tab=${nextTab}`);
+    }
+  };
+
+  // School-scoped students & quiz results (Admin Master sees all; Guru sees ONLY own school)
+  const scopedStudents = useMemo(
+    () => scopeStudentsForSession(students, session),
+    [students, session]
+  );
+  const scopedQuizResults = useMemo(
+    () => scopeQuizResultsForSession(quizResults, students, session),
+    [quizResults, students, session]
+  );
+
+  const availableSchools = useMemo(
+    () => getAvailableSchools(students, admins),
+    [students, admins]
+  );
+
+  const schoolSummaries = useMemo(
+    () =>
+      isMasterAdmin
+        ? computeSchoolSummaries(
+            students,
+            admins,
+            quizResults,
+            settings.passingScore,
+            masterChapters.length
+          )
+        : [],
+    [isMasterAdmin, students, admins, quizResults, settings.passingScore]
+  );
 
   // Student filters & modals
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState<string>('all');
+  const [schoolFilter, setSchoolFilter] = useState<string>('all');
   const [detailStudent, setDetailStudent] = useState<StudentSummary | null>(null);
   const [resetPwdStudent, setResetPwdStudent] = useState<StudentSummary | null>(null);
   const [newStudentPwd, setNewStudentPwd] = useState('');
@@ -143,6 +270,7 @@ export function AdminDashboard({
   const [studentForm, setStudentForm] = useState({
     name: '',
     kelas: '6A',
+    schoolName: teacherSchool,
     username: '',
     password: '',
   });
@@ -151,6 +279,7 @@ export function AdminDashboard({
   // Bulk student import state
   const [showImportModal, setShowImportModal] = useState(false);
   const [importRawText, setImportRawText] = useState('');
+  const [importDefaultSchool, setImportDefaultSchool] = useState(teacherSchool);
 
   // Chapter-based Question Bank state
   const [selectedChapterTarget, setSelectedChapterTarget] = useState<ChapterTarget>(1);
@@ -162,14 +291,14 @@ export function AdminDashboard({
   }>({ open: false, question: null });
   const [confirmDeleteQuestionId, setConfirmDeleteQuestionId] = useState<string | null>(null);
 
-  // Settings & Connection state
+  // Settings & Connection state (Master Admin ONLY)
   const [gasUrlInput, setGasUrlInput] = useState(() => getGasUrl());
   const [isUrlOverridden, setIsUrlOverridden] = useState(() => hasGasUrlOverride());
   const [pingLoading, setPingLoading] = useState(false);
   const [pingResult, setPingResult] = useState<string | null>(null);
   const [settingsForm, setSettingsForm] = useState<AppSettings>(() => ({ ...settings }));
 
-  // Admin account CRUD state
+  // Staff Account CRUD state (Master Admin ONLY)
   const [adminModalState, setAdminModalState] = useState<{
     open: boolean;
     editing: AdminAccount | null;
@@ -178,12 +307,13 @@ export function AdminDashboard({
     name: '',
     username: '',
     role: 'guru',
+    schoolName: '',
     password: '',
   });
   const [confirmDeleteAdminId, setConfirmDeleteAdminId] = useState<string | null>(null);
 
   const classMetrics = useMemo(() => {
-    const totalStudents = students.length;
+    const totalStudents = scopedStudents.length;
     if (totalStudents === 0) {
       return { totalStudents: 0, avgClassScore: 0, totalChaptersDone: 0, evalCompletedCount: 0 };
     }
@@ -193,7 +323,7 @@ export function AdminDashboard({
     let totalChaptersDone = 0;
     let evalCompletedCount = 0;
 
-    students.forEach((stu) => {
+    scopedStudents.forEach((stu) => {
       const st = computeStudentStats(stu.progress, masterChapters.length);
       totalChaptersDone += st.doneCount;
       if (Object.keys(stu.progress.quizScores).length > 0) {
@@ -211,24 +341,43 @@ export function AdminDashboard({
       totalChaptersDone,
       evalCompletedCount,
     };
-  }, [students]);
+  }, [scopedStudents]);
+
+  const hasUnassignedStudents = useMemo(
+    () => isMasterAdmin && scopedStudents.some((s) => !formatSchoolName(s.schoolName)),
+    [isMasterAdmin, scopedStudents]
+  );
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return students.filter((s) => {
+    return scopedStudents.filter((s) => {
       if (classFilter !== 'all' && s.kelas !== classFilter) return false;
+      if (isMasterAdmin && schoolFilter !== 'all') {
+        if (schoolFilter === '__unassigned__') {
+          if (formatSchoolName(s.schoolName)) return false;
+        } else if (!isSameSchool(s.schoolName, schoolFilter)) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
         s.username.toLowerCase().includes(q) ||
-        s.kelas.toLowerCase().includes(q)
+        s.kelas.toLowerCase().includes(q) ||
+        s.schoolName.toLowerCase().includes(q)
       );
     });
-  }, [students, searchQuery, classFilter]);
+  }, [scopedStudents, searchQuery, classFilter, isMasterAdmin, schoolFilter]);
 
-  const parsedImport = useMemo(() => parseStudentImportText(importRawText), [importRawText]);
+  const parsedImport = useMemo(
+    () =>
+      parseStudentImportText(
+        importRawText,
+        isTeacher ? teacherSchool : importDefaultSchool
+      ),
+    [importRawText, isTeacher, teacherSchool, importDefaultSchool]
+  );
 
-  // Question counts per chapter
   const questionCountsByTarget = useMemo(() => {
     const map = new Map<string, number>();
     questions.forEach((q) => {
@@ -271,7 +420,13 @@ export function AdminDashboard({
   }, [questions, selectedChapterTarget, questionTypeFilter]);
 
   const openAddStudentModal = () => {
-    setStudentForm({ name: '', kelas: '6A', username: '', password: '' });
+    setStudentForm({
+      name: '',
+      kelas: '6A',
+      schoolName: isTeacher ? teacherSchool : schoolFilter !== 'all' && schoolFilter !== '__unassigned__' ? schoolFilter : '',
+      username: '',
+      password: '',
+    });
     setStudentModalState({ open: true, editing: null });
   };
 
@@ -279,6 +434,7 @@ export function AdminDashboard({
     setStudentForm({
       name: stu.name,
       kelas: stu.kelas,
+      schoolName: isTeacher ? teacherSchool : stu.schoolName,
       username: stu.username,
       password: '',
     });
@@ -291,19 +447,23 @@ export function AdminDashboard({
     setError(null);
     try {
       const editing = studentModalState.editing;
-      await api.upsertStudent({
-        id: editing?.id,
-        name: studentForm.name,
-        username: studentForm.username,
-        kelas: studentForm.kelas,
-        password: studentForm.password.trim() || undefined,
-        progress: editing?.progress,
-      });
+      await api.upsertStudent(
+        {
+          id: editing?.id,
+          name: studentForm.name,
+          username: studentForm.username,
+          kelas: studentForm.kelas,
+          schoolName: isTeacher ? teacherSchool : studentForm.schoolName,
+          password: studentForm.password.trim() || undefined,
+          progress: editing?.progress,
+        },
+        session
+      );
       setStudentModalState({ open: false, editing: null });
       setActionMsg(
         editing
-          ? `Data peserta ${studentForm.name} berhasil diperbarui.`
-          : 'Akun peserta didik baru berhasil ditambahkan ke Google Sheets.'
+          ? `Data peserta didik ${studentForm.name} berhasil diperbarui.`
+          : 'Akun peserta didik baru berhasil ditambahkan.'
       );
       onSyncFromCache();
     } catch (err) {
@@ -319,14 +479,18 @@ export function AdminDashboard({
     setSubmitting(true);
     setError(null);
     try {
-      await api.upsertStudent({
-        id: resetPwdStudent.id,
-        name: resetPwdStudent.name,
-        username: resetPwdStudent.username,
-        kelas: resetPwdStudent.kelas,
-        password: newStudentPwd.trim(),
-        progress: resetPwdStudent.progress,
-      });
+      await api.upsertStudent(
+        {
+          id: resetPwdStudent.id,
+          name: resetPwdStudent.name,
+          username: resetPwdStudent.username,
+          kelas: resetPwdStudent.kelas,
+          schoolName: resetPwdStudent.schoolName || teacherSchool,
+          password: newStudentPwd.trim(),
+          progress: resetPwdStudent.progress,
+        },
+        session
+      );
       setActionMsg(`Kata sandi untuk ${resetPwdStudent.name} berhasil diperbarui.`);
       setResetPwdStudent(null);
       setNewStudentPwd('');
@@ -342,9 +506,9 @@ export function AdminDashboard({
     setSubmitting(true);
     setError(null);
     try {
-      await api.deleteStudent(studentId);
+      await api.deleteStudent(studentId, session);
       setConfirmDeleteStudentId(null);
-      setActionMsg('Data peserta didik berhasil dihapus dari Google Sheets.');
+      setActionMsg('Data peserta didik berhasil dihapus.');
       onSyncFromCache();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menghapus peserta didik.');
@@ -365,10 +529,11 @@ export function AdminDashboard({
   };
 
   const handleDownloadCsvTemplate = () => {
+    const defaultSch = isTeacher ? teacherSchool : 'SDN 1 Sleman';
     const sample = [
-      'Nama Lengkap,Username/NIS,Kelas,Kata Sandi',
-      'Rafi Ahmad,rafi.6a,6A,1234',
-      'Siti Nurhaliza,siti.6b,6B,1234',
+      'Nama Lengkap,Username/NIS,Kelas,Nama Sekolah,Kata Sandi',
+      `Rafi Ahmad,rafi.6a,6A,${defaultSch},1234`,
+      `Siti Nurhaliza,siti.6b,6B,${defaultSch},1234`,
     ].join('\n');
     const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -384,10 +549,10 @@ export function AdminDashboard({
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.bulkUpsertStudents(parsedImport.rows);
+      const res = await api.bulkUpsertStudents(parsedImport.rows, session);
       setShowImportModal(false);
       setImportRawText('');
-      setActionMsg(`${res.count} akun peserta didik berhasil diimpor ke Google Sheets.`);
+      setActionMsg(`${res.count} akun peserta didik berhasil diimpor.`);
       onSyncFromCache();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengimpor data peserta didik.');
@@ -399,7 +564,7 @@ export function AdminDashboard({
   const handleDeleteQuestion = async (questionId: string) => {
     setError(null);
     try {
-      await api.deleteQuestion(questionId, settings);
+      await api.deleteQuestion(questionId, settings, session);
       setConfirmDeleteQuestionId(null);
       setActionMsg('Soal berhasil dihapus dari bab.');
       onSyncFromCache();
@@ -409,14 +574,15 @@ export function AdminDashboard({
   };
 
   const handleTestConnection = async () => {
+    if (!isMasterAdmin) return;
     setPingLoading(true);
     setError(null);
     setPingResult(null);
     try {
-      const res = await api.ping();
+      const res = await api.ping(session);
       setPingResult(`${res.message} (${new Date(res.timestamp).toLocaleTimeString('id-ID')})`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghubungi Google Apps Script.');
+      setError(err instanceof Error ? err.message : 'Gagal menguji koneksi database.');
     } finally {
       setPingLoading(false);
     }
@@ -424,20 +590,22 @@ export function AdminDashboard({
 
   const handleSaveGasUrl = (e: FormEvent) => {
     e.preventDefault();
+    if (!isMasterAdmin) return;
     setError(null);
     setPingResult(null);
     try {
-      const saved = setGasUrlOverride(gasUrlInput);
+      const saved = setGasUrlOverride(gasUrlInput, session);
       setGasUrlInput(saved);
       setIsUrlOverridden(true);
-      setActionMsg('URL endpoint Google Apps Script berhasil disimpan di browser ini.');
+      setActionMsg('URL endpoint database berhasil disimpan di browser ini.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'URL tidak valid.');
     }
   };
 
   const handleResetGasUrl = () => {
-    const def = resetGasUrlOverride();
+    if (!isMasterAdmin) return;
+    const def = resetGasUrlOverride(session);
     setGasUrlInput(def);
     setIsUrlOverridden(false);
     setPingResult(null);
@@ -446,11 +614,12 @@ export function AdminDashboard({
 
   const handleSaveAppSettings = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isMasterAdmin) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.saveSettings(settingsForm);
-      setActionMsg('Konfigurasi aplikasi berhasil disimpan ke Google Sheets.');
+      await api.saveSettings(settingsForm, session);
+      setActionMsg('Konfigurasi aplikasi berhasil disimpan.');
       onSyncFromCache();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
@@ -460,15 +629,18 @@ export function AdminDashboard({
   };
 
   const openAddAdminModal = () => {
-    setAdminForm({ name: '', username: '', role: 'guru', password: '' });
+    if (!isMasterAdmin) return;
+    setAdminForm({ name: '', username: '', role: 'guru', schoolName: '', password: '' });
     setAdminModalState({ open: true, editing: null });
   };
 
   const openEditAdminModal = (adm: AdminAccount) => {
+    if (!isMasterAdmin) return;
     setAdminForm({
       name: adm.name,
       username: adm.username,
-      role: adm.role || 'guru',
+      role: normalizeStaffRole(adm.role),
+      schoolName: adm.schoolName || '',
       password: '',
     });
     setAdminModalState({ open: true, editing: adm });
@@ -476,81 +648,83 @@ export function AdminDashboard({
 
   const handleSaveAdminAccount = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isMasterAdmin) return;
     setSubmitting(true);
     setError(null);
     try {
       const editing = adminModalState.editing;
       if (!editing && adminForm.password.trim().length < 4) {
-        setError('Kata sandi admin baru minimal 4 karakter.');
+        setError('Kata sandi akun baru minimal 4 karakter.');
         setSubmitting(false);
         return;
       }
-      await api.upsertAdmin({
-        id: editing?.id,
-        name: adminForm.name,
-        username: adminForm.username,
-        role: adminForm.role,
-        password: adminForm.password.trim() || undefined,
-      });
+      await api.upsertAdmin(
+        {
+          id: editing?.id,
+          name: adminForm.name,
+          username: adminForm.username,
+          role: adminForm.role,
+          schoolName: adminForm.schoolName,
+          password: adminForm.password.trim() || undefined,
+        },
+        session
+      );
       setAdminModalState({ open: false, editing: null });
       setActionMsg(
         editing
-          ? `Akun admin ${adminForm.name} berhasil diperbarui.`
-          : 'Akun admin baru berhasil ditambahkan.'
+          ? `Akun ${adminForm.name} berhasil diperbarui.`
+          : 'Akun staf baru berhasil ditambahkan.'
       );
       onSyncFromCache();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan akun admin.');
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan akun staf.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDeleteAdminAccount = async (adminId: string) => {
+    if (!isMasterAdmin) return;
     setSubmitting(true);
     setError(null);
     try {
-      await api.deleteAdmin(adminId);
+      await api.deleteAdmin(adminId, session);
       setConfirmDeleteAdminId(null);
-      setActionMsg('Akun admin berhasil dihapus.');
+      setActionMsg('Akun staf berhasil dihapus.');
       onSyncFromCache();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus akun admin.');
+      setError(err instanceof Error ? err.message : 'Gagal menghapus akun staf.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const staffDisplayName = isTeacher
+    ? `${session.user.name} · ${teacherSchool}`
+    : session.user.name;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
       <TopBar
         theme={theme}
         onToggleTheme={onToggleTheme}
-        role="admin"
-        userName={session.user.name}
-        navItems={ADMIN_NAV_ITEMS}
+        role={session.role}
+        userName={staffDisplayName}
+        navItems={navItems}
         activeNav={activeTab}
-        onSelectNav={(id) => {
-          setActiveTab(id as AdminTab);
-          if (id === 'settings') {
-            setSettingsForm({ ...settings });
-          }
-        }}
+        onSelectNav={(id) => handleSelectTab(id as StaffDashboardTab)}
         onLogout={onLogout}
       />
 
       <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {/* Mobile Tab Bar */}
-        <div className="md:hidden mb-6 grid grid-cols-4 gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
-          {ADMIN_NAV_ITEMS.map((item) => (
+        <div className="md:hidden mb-6 flex items-center gap-1 overflow-x-auto p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
+          {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                setActiveTab(item.id as AdminTab);
-                if (item.id === 'settings') setSettingsForm({ ...settings });
-              }}
-              className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap truncate ${
+              onClick={() => handleSelectTab(item.id as StaffDashboardTab)}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === item.id
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400'
@@ -564,12 +738,20 @@ export function AdminDashboard({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Desktop Sidebar */}
           <aside className="hidden lg:block lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-1">
-            <div className="px-3 py-2 text-xs font-semibold text-slate-400 dark:text-slate-500">
-              Panel Guru / Admin
+            <div className="px-3 py-2 space-y-0.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                {isMasterAdmin ? 'Panel Admin Master' : 'Panel Guru Sekolah'}
+              </div>
+              {isTeacher && (
+                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
+                  {teacherSchool}
+                </div>
+              )}
             </div>
+
             <button
               type="button"
-              onClick={() => setActiveTab('overview')}
+              onClick={() => handleSelectTab('overview')}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                 activeTab === 'overview'
                   ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
@@ -577,11 +759,29 @@ export function AdminDashboard({
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
-              <span className="truncate">Ringkasan Kelas</span>
+              <span className="truncate">
+                {isMasterAdmin ? 'Ringkasan Sistem' : 'Ringkasan Sekolah'}
+              </span>
             </button>
+
+            {isMasterAdmin && (
+              <button
+                type="button"
+                onClick={() => handleSelectTab('schools')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  activeTab === 'schools'
+                    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Building2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">Sekolah &amp; Riwayat</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setActiveTab('students')}
+              onClick={() => handleSelectTab('students')}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                 activeTab === 'students'
                   ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
@@ -591,9 +791,10 @@ export function AdminDashboard({
               <Users className="w-4 h-4 shrink-0" />
               <span className="truncate">Peserta Didik</span>
             </button>
+
             <button
               type="button"
-              onClick={() => setActiveTab('questions')}
+              onClick={() => handleSelectTab('questions')}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                 activeTab === 'questions'
                   ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
@@ -603,24 +804,24 @@ export function AdminDashboard({
               <BookOpen className="w-4 h-4 shrink-0" />
               <span className="truncate">Soal per Bab</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsForm({ ...settings });
-                setActiveTab('settings');
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                activeTab === 'settings'
-                  ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Settings className="w-4 h-4 shrink-0" />
-              <span className="truncate">Pengaturan &amp; Database</span>
-            </button>
+
+            {isMasterAdmin && (
+              <button
+                type="button"
+                onClick={() => handleSelectTab('settings')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  activeTab === 'settings'
+                    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Settings className="w-4 h-4 shrink-0" />
+                <span className="truncate">Pengaturan &amp; Database</span>
+              </button>
+            )}
           </aside>
 
-          {/* Main Admin Viewport */}
+          {/* Main Dashboard Viewport */}
           <main className="lg:col-span-9 space-y-6">
             {error && (
               <div
@@ -651,11 +852,15 @@ export function AdminDashboard({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                      Ringkasan Capaian {settings.schoolName}
+                      {isTeacher
+                        ? `Ringkasan Capaian — ${teacherSchool}`
+                        : `Ringkasan Capaian Lintas Sekolah`}
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Tahun Ajaran {settings.academicYear} · KKM {settings.passingScore} ·{' '}
-                      {connected ? 'Tersinkron Google Sheets' : 'Mode Cache Lokal'}
+                      Tahun Ajaran {settings.academicYear} · KKM {settings.passingScore}
+                      {isMasterAdmin
+                        ? ` · ${schoolSummaries.length} Sekolah Terdaftar`
+                        : ' · Khusus Peserta Didik Sekolah Anda'}
                     </p>
                   </div>
 
@@ -666,7 +871,7 @@ export function AdminDashboard({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                    <span>{syncing ? 'Menyinkronkan...' : 'Sinkronkan'}</span>
+                    <span>{syncing ? 'Memuat...' : 'Segarkan Data'}</span>
                   </button>
                 </div>
 
@@ -674,7 +879,7 @@ export function AdminDashboard({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Total Peserta Didik
+                      {isTeacher ? 'Siswa Sekolah Anda' : 'Total Peserta Didik'}
                     </div>
                     <div className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
                       {classMetrics.totalStudents}
@@ -698,45 +903,50 @@ export function AdminDashboard({
                   </div>
                   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
                     <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Total Soal Tersedia
+                      {isMasterAdmin ? 'Jumlah Sekolah' : 'Total Soal Tersedia'}
                     </div>
                     <div className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-                      {questions.length}
+                      {isMasterAdmin ? availableSchools.length : questions.length}
                     </div>
                   </div>
                 </div>
 
-                {/* Recharts Analytics Charts */}
+                {/* Recharts Analytics Charts (school filter shown ONLY to Admin Master) */}
                 <AdminAnalyticsCharts
-                  students={students}
-                  quizResults={quizResults}
+                  students={scopedStudents}
+                  quizResults={scopedQuizResults}
                   passingScore={settings.passingScore}
                   theme={theme}
+                  showSchoolFilter={isMasterAdmin}
                 />
 
-                {/* Recent Student Performance Table */}
+                {/* Student Performance Table */}
                 <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                   <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                      Peringkat Progres Belajar Siswa
+                      {isTeacher
+                        ? `Peringkat Belajar — ${teacherSchool}`
+                        : 'Peringkat Progres Belajar Siswa'}
                     </h2>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('students')}
+                      onClick={() => handleSelectTab('students')}
                       className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap"
                     >
                       Kelola Semua Siswa
                     </button>
                   </div>
 
-                  {students.length === 0 ? (
+                  {scopedStudents.length === 0 ? (
                     <div className="p-8 text-center">
                       <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                        Belum ada data peserta didik di Google Sheets.
+                        {isTeacher
+                          ? `Belum ada peserta didik terdaftar untuk ${teacherSchool}.`
+                          : 'Belum ada data peserta didik yang terdaftar.'}
                       </p>
                       <button
                         type="button"
-                        onClick={() => setActiveTab('students')}
+                        onClick={() => handleSelectTab('students')}
                         className="mt-3 px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold"
                       >
                         Tambah atau Impor Siswa
@@ -748,6 +958,7 @@ export function AdminDashboard({
                         <thead>
                           <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
                             <th className="py-3 px-6">Nama Peserta Didik</th>
+                            <th className="py-3 px-4">Sekolah</th>
                             <th className="py-3 px-4">Kelas</th>
                             <th className="py-3 px-4 text-right">Bab Selesai</th>
                             <th className="py-3 px-4 text-right">Rata-Rata</th>
@@ -755,7 +966,7 @@ export function AdminDashboard({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                          {[...students]
+                          {[...scopedStudents]
                             .sort((a, b) => b.progress.xp - a.progress.xp)
                             .slice(0, 10)
                             .map((stu, idx) => {
@@ -769,6 +980,9 @@ export function AdminDashboard({
                                 >
                                   <td className="py-3 px-6 font-semibold text-slate-900 dark:text-white">
                                     {stu.name}
+                                  </td>
+                                  <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
+                                    {stu.schoolName || '-'}
                                   </td>
                                   <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
                                     {stu.kelas}
@@ -798,13 +1012,13 @@ export function AdminDashboard({
                       Riwayat Hasil Kuis Terbaru
                     </h2>
                     <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {quizResults.length} catatan
+                      {scopedQuizResults.length} catatan
                     </span>
                   </div>
 
-                  {quizResults.length === 0 ? (
+                  {scopedQuizResults.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                      Belum ada pengiriman hasil kuis dari peserta didik.
+                      Belum ada pengiriman hasil kuis dari peserta didik pada cakupan ini.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -818,7 +1032,7 @@ export function AdminDashboard({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                          {quizResults.slice(0, 10).map((res, idx) => (
+                          {scopedQuizResults.slice(0, 10).map((res, idx) => (
                             <tr key={`${res.id}_${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                               <td className="py-3 px-6">
                                 <div className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">
@@ -826,6 +1040,7 @@ export function AdminDashboard({
                                 </div>
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                   {res.kelas || '-'}
+                                  {res.schoolName ? ` · ${res.schoolName}` : ''}
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
@@ -847,22 +1062,182 @@ export function AdminDashboard({
               </div>
             )}
 
+            {/* Admin Master ONLY: Schools & School Change History Tab */}
+            {isMasterAdmin && activeTab === 'schools' && (
+              <div className="space-y-6">
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                    Daftar Sekolah &amp; Riwayat Perubahan
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Pantau rekapitulasi siswa, guru, serta perpindahan sekolah yang dilakukan oleh peserta didik atau staf.
+                  </p>
+                </div>
+
+                {/* Schools Table */}
+                <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                  <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Rekapitulasi per Sekolah ({schoolSummaries.length})
+                      </h2>
+                    </div>
+                  </div>
+
+                  {schoolSummaries.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                      Belum ada data sekolah yang terdaftar.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
+                            <th className="py-3 px-6">Nama Sekolah</th>
+                            <th className="py-3 px-3 text-right">Siswa</th>
+                            <th className="py-3 px-3 text-right">Guru</th>
+                            <th className="py-3 px-3 text-right">Rata-Rata</th>
+                            <th className="py-3 px-3 text-right">Lulus KKM</th>
+                            <th className="py-3 px-6 text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                          {schoolSummaries.map((sch) => (
+                            <tr
+                              key={sch.schoolKey}
+                              className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                            >
+                              <td className="py-3 px-6 font-semibold text-slate-900 dark:text-white">
+                                {sch.schoolName}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-nums text-xs text-slate-700 dark:text-slate-200">
+                                {sch.studentCount}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-nums text-xs text-slate-700 dark:text-slate-200">
+                                {sch.teacherCount}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-nums font-bold text-slate-900 dark:text-white">
+                                {sch.avgScore}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-nums text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                                {sch.passRate}%
+                              </td>
+                              <td className="py-3 px-6 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSchoolFilter(
+                                      sch.isUnassigned ? '__unassigned__' : sch.schoolName
+                                    );
+                                    handleSelectTab('students');
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 whitespace-nowrap"
+                                >
+                                  Lihat Siswa
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                {/* School Change History Audit Log */}
+                <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                  <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <History className="w-4 h-4 text-amber-500" />
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Riwayat Perubahan Nama Sekolah Peserta Didik
+                      </h2>
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {schoolChangeLogs.length} catatan
+                    </span>
+                  </div>
+
+                  {schoolChangeLogs.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                      Belum ada perubahan nama sekolah yang tercatat dari profil peserta didik.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
+                            <th className="py-3 px-6">Peserta Didik</th>
+                            <th className="py-3 px-4">Sekolah Lama</th>
+                            <th className="py-3 px-4">Sekolah Baru</th>
+                            <th className="py-3 px-6 text-right">Waktu</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                          {schoolChangeLogs.slice(0, 25).map((log) => (
+                            <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                              <td className="py-3 px-6">
+                                <div className="font-semibold text-slate-900 dark:text-white">
+                                  {log.studentName}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  @{log.username} · Oleh{' '}
+                                  {log.changedBy === 'student'
+                                    ? 'Siswa'
+                                    : log.changedBy === 'guru'
+                                      ? 'Guru'
+                                      : 'Admin Master'}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-slate-500 dark:text-slate-400">
+                                {log.previousSchool || 'Belum Diisi'}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
+                                {log.newSchool}
+                              </td>
+                              <td className="py-3 px-6 text-right text-slate-500 dark:text-slate-400 tabular-nums">
+                                {new Date(log.changedAt).toLocaleString('id-ID')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
             {activeTab === 'students' && (
               <div className="space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                      Manajemen Peserta Didik
+                      {isTeacher
+                        ? `Peserta Didik — ${teacherSchool}`
+                        : 'Manajemen Peserta Didik'}
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Kelola akun siswa, lihat rapot, impor massal CSV/Excel, atau atur ulang kata sandi.
+                      {isTeacher
+                        ? 'Kelola akun siswa pada sekolah Anda, pantau rapot, atau atur ulang kata sandi.'
+                        : 'Kelola akun siswa lintas sekolah, filter berdasarkan sekolah, impor massal CSV/Excel, atau atur ulang sandi.'}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setShowImportModal(true)}
+                      onClick={() => {
+                        setImportDefaultSchool(
+                          isTeacher
+                            ? teacherSchool
+                            : schoolFilter !== 'all' && schoolFilter !== '__unassigned__'
+                              ? schoolFilter
+                              : availableSchools[0] ?? ''
+                        );
+                        setShowImportModal(true);
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors whitespace-nowrap"
                     >
                       <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -880,17 +1255,38 @@ export function AdminDashboard({
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-                    <input
-                      type="search"
-                      aria-label="Cari peserta didik"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari nama atau username..."
-                      className="w-full sm:w-64 pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                    />
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                      <input
+                        type="search"
+                        aria-label="Cari peserta didik"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={isMasterAdmin ? 'Cari nama, username, sekolah...' : 'Cari nama atau username...'}
+                        className="w-full sm:w-64 pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                      />
+                    </div>
+
+                    {isMasterAdmin && (
+                      <select
+                        aria-label="Filter sekolah peserta didik"
+                        value={schoolFilter}
+                        onChange={(e) => setSchoolFilter(e.target.value)}
+                        className="px-3 py-2 text-xs sm:text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-[210px]"
+                      >
+                        <option value="all">Semua Sekolah</option>
+                        {availableSchools.map((sch) => (
+                          <option key={sch} value={sch}>
+                            {sch}
+                          </option>
+                        ))}
+                        {hasUnassignedStudents && (
+                          <option value="__unassigned__">Belum Diisi Sekolah</option>
+                        )}
+                      </select>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
@@ -923,6 +1319,7 @@ export function AdminDashboard({
                         onClick={() => {
                           setSearchQuery('');
                           setClassFilter('all');
+                          setSchoolFilter('all');
                         }}
                         className="mt-3 px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-semibold"
                       >
@@ -946,6 +1343,9 @@ export function AdminDashboard({
                                   </div>
                                   <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                                     Kelas {stu.kelas} · @{stu.username}
+                                  </div>
+                                  <div className="text-xs font-medium text-sky-700 dark:text-sky-400 mt-0.5">
+                                    {stu.schoolName || 'Sekolah belum diisi'}
                                   </div>
                                 </div>
                                 <div className="text-right tabular-nums">
@@ -1038,6 +1438,7 @@ export function AdminDashboard({
                           <thead>
                             <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40">
                               <th className="py-3 px-5">Nama &amp; Username</th>
+                              <th className="py-3 px-3">Nama Sekolah</th>
                               <th className="py-3 px-3">Kelas</th>
                               <th className="py-3 px-3 text-right">Bab</th>
                               <th className="py-3 px-3 text-right">Poin XP</th>
@@ -1062,6 +1463,13 @@ export function AdminDashboard({
                                     <div className="text-xs font-mono-nums text-slate-500 dark:text-slate-400">
                                       @{stu.username}
                                     </div>
+                                  </td>
+                                  <td className="py-3 px-3 text-xs font-medium text-slate-700 dark:text-slate-300">
+                                    {stu.schoolName || (
+                                      <span className="text-amber-600 dark:text-amber-400">
+                                        Belum diisi
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="py-3 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
                                     {stu.kelas}
@@ -1154,7 +1562,7 @@ export function AdminDashboard({
                       Manajemen Soal per Bab &amp; Bank Soal
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                      Pilih bab di sebelah kiri untuk membaca, mengedit, menambah soal (Pilihan Ganda, MCMA, Kategori), atau mengunggah gambar ke Google Drive.
+                      Pilih bab di sebelah kiri untuk membaca, mengedit, menambah soal (Pilihan Ganda, MCMA, Kategori), atau menyertakan gambar ilustrasi.
                     </p>
                   </div>
 
@@ -1337,7 +1745,6 @@ export function AdminDashboard({
                                 {q.question}
                               </p>
 
-                              {/* Render preview per question type */}
                               {q.type === 'pg' && q.options && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
                                   {q.options.map((opt, idx) => (
@@ -1415,18 +1822,19 @@ export function AdminDashboard({
               </div>
             )}
 
-            {activeTab === 'settings' && (
+            {/* Admin Master ONLY: Settings & Database Panel */}
+            {isMasterAdmin && activeTab === 'settings' && (
               <div className="space-y-6">
                 <div>
                   <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                    Pengaturan Aplikasi &amp; Koneksi Database
+                    Pengaturan Sistem &amp; Koneksi Database
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Kelola koneksi Google Apps Script Web App, konfigurasi KKM, serta akun Admin/Guru.
+                    Halaman khusus Admin Master untuk mengelola koneksi Google Apps Script Web App, konfigurasi KKM, serta akun Admin Master &amp; Guru.
                   </p>
                 </div>
 
-                {/* Panel 1: GAS Connection */}
+                {/* Panel 1: GAS Connection (strictly Admin Master) */}
                 <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -1529,7 +1937,7 @@ export function AdminDashboard({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="sm:col-span-2">
                         <label htmlFor="setting-school" className="block text-xs font-semibold mb-1">
-                          Nama Sekolah / Aplikasi
+                          Nama Portal / Penyelenggara
                         </label>
                         <input
                           id="setting-school"
@@ -1611,13 +2019,13 @@ export function AdminDashboard({
                   </form>
                 </section>
 
-                {/* Panel 3: Admin Account CRUD */}
+                {/* Panel 3: Master Admin & Teacher Account CRUD */}
                 <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
                   <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                       <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        Manajemen Akun Admin / Guru ({admins.length})
+                        Manajemen Akun Admin Master &amp; Guru Sekolah ({admins.length})
                       </h2>
                     </div>
 
@@ -1627,13 +2035,13 @@ export function AdminDashboard({
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah Admin</span>
+                      <span>Tambah Akun Staf</span>
                     </button>
                   </div>
 
                   {admins.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                      Belum ada daftar akun admin yang tersinkron.
+                      Belum ada daftar akun staf yang tersinkron.
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1642,6 +2050,7 @@ export function AdminDashboard({
                           adm.id === session.user.id ||
                           adm.username === session.user.username;
                         const isConfirmingDel = confirmDeleteAdminId === adm.id;
+                        const roleCanonical = normalizeStaffRole(adm.role);
 
                         return (
                           <div
@@ -1653,7 +2062,10 @@ export function AdminDashboard({
                                 {adm.name}
                               </div>
                               <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-nums">
-                                @{adm.username} · {adm.role}
+                                @{adm.username} · {getStaffRoleLabel(adm.role)}
+                                {roleCanonical === 'guru'
+                                  ? ` · ${adm.schoolName || 'Sekolah belum diatur'}`
+                                  : ' · Seluruh Sekolah'}
                                 {isSelf ? ' · Akun aktif saat ini' : ''}
                               </div>
                             </div>
@@ -1680,7 +2092,7 @@ export function AdminDashboard({
                               <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  aria-label={`Edit admin ${adm.name}`}
+                                  aria-label={`Edit staf ${adm.name}`}
                                   onClick={() => openEditAdminModal(adm)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                                 >
@@ -1690,7 +2102,7 @@ export function AdminDashboard({
                                 <button
                                   type="button"
                                   disabled={isSelf || admins.length <= 1}
-                                  aria-label={`Hapus admin ${adm.name}`}
+                                  aria-label={`Hapus staf ${adm.name}`}
                                   onClick={() => setConfirmDeleteAdminId(adm.id)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-xs font-semibold text-rose-600 dark:text-rose-400 disabled:opacity-40 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                                 >
@@ -1726,7 +2138,7 @@ export function AdminDashboard({
                   {detailStudent.name}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Kelas {detailStudent.kelas} · @{detailStudent.username} · {detailStudent.progress.xp} XP
+                  {detailStudent.schoolName || 'Sekolah belum diisi'} · Kelas {detailStudent.kelas} · @{detailStudent.username} · {detailStudent.progress.xp} XP
                 </p>
               </div>
               <button
@@ -1886,6 +2298,37 @@ export function AdminDashboard({
                   className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
                 />
               </div>
+
+              <div>
+                <label htmlFor="admin-add-school" className="block text-xs font-semibold mb-1">
+                  Nama Sekolah <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="admin-add-school"
+                  type="text"
+                  required
+                  minLength={3}
+                  disabled={isTeacher}
+                  list="staff-schools-list"
+                  value={isTeacher ? teacherSchool : studentForm.schoolName}
+                  onChange={(e) => setStudentForm((f) => ({ ...f, schoolName: e.target.value }))}
+                  placeholder="contoh: SDN 1 Sleman"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 disabled:opacity-75"
+                />
+                {isMasterAdmin && availableSchools.length > 0 && (
+                  <datalist id="staff-schools-list">
+                    {availableSchools.map((sch) => (
+                      <option key={sch} value={sch} />
+                    ))}
+                  </datalist>
+                )}
+                {isTeacher && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Peserta didik otomatis tertaut ke {teacherSchool}.
+                  </p>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="admin-add-kelas" className="block text-xs font-semibold mb-1">
@@ -1982,7 +2425,7 @@ export function AdminDashboard({
             <div className="p-6 overflow-y-auto space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Format kolom: <strong>Nama Lengkap, Username/NIS, Kelas, Kata Sandi</strong> (bisa unggah file CSV atau tempel langsung dari Excel).
+                  Format kolom: <strong>Nama Lengkap, Username/NIS, Kelas, Nama Sekolah, Kata Sandi</strong> (atau 4 kolom jika memakai sekolah bawaan).
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -2006,12 +2449,35 @@ export function AdminDashboard({
                 </div>
               </div>
 
+              <div>
+                <label htmlFor="import-default-school" className="block text-xs font-semibold mb-1">
+                  Sekolah Bawaan untuk Impor
+                </label>
+                <input
+                  id="import-default-school"
+                  type="text"
+                  disabled={isTeacher}
+                  list="import-schools-list"
+                  value={isTeacher ? teacherSchool : importDefaultSchool}
+                  onChange={(e) => setImportDefaultSchool(e.target.value)}
+                  placeholder="contoh: SDN 1 Sleman (dipakai jika CSV 4 kolom)"
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 disabled:opacity-75"
+                />
+                {isMasterAdmin && availableSchools.length > 0 && (
+                  <datalist id="import-schools-list">
+                    {availableSchools.map((sch) => (
+                      <option key={sch} value={sch} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+
               <textarea
                 rows={5}
                 aria-label="Data impor siswa CSV atau Excel"
                 value={importRawText}
                 onChange={(e) => setImportRawText(e.target.value)}
-                placeholder={'Nama Lengkap,Username/NIS,Kelas,Kata Sandi\nRafi Ahmad,rafi.6a,6A,1234\nSiti Nurhaliza,siti.6b,6B,1234'}
+                placeholder={'Nama Lengkap,Username/NIS,Kelas,Nama Sekolah,Kata Sandi\nRafi Ahmad,rafi.6a,6A,SDN 1 Sleman,1234\nSiti Nurhaliza,siti.6b,6B,SDN 1 Sleman,1234'}
                 className="w-full px-3.5 py-2.5 text-xs font-mono-nums rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
               />
 
@@ -2040,7 +2506,7 @@ export function AdminDashboard({
                           {r.name}
                         </span>
                         <span className="font-mono-nums text-slate-500 dark:text-slate-400">
-                          @{r.username} · {r.kelas}
+                          @{r.username} · {r.kelas} · {isTeacher ? teacherSchool : r.schoolName}
                         </span>
                       </div>
                     ))}
@@ -2065,30 +2531,30 @@ export function AdminDashboard({
               >
                 {submitting
                   ? 'Mengimpor...'
-                  : `Impor ${parsedImport.rows.length} Siswa ke Sheets`}
+                  : `Impor ${parsedImport.rows.length} Siswa`}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal: Add / Edit Admin Account */}
-      {adminModalState.open && (
+      {/* Modal: Add / Edit Staff Account (Admin Master ONLY) */}
+      {isMasterAdmin && adminModalState.open && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={adminModalState.editing ? 'Edit akun admin' : 'Tambah akun admin'}
+          aria-label={adminModalState.editing ? 'Edit akun staf' : 'Tambah akun staf'}
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                {adminModalState.editing ? 'Edit Akun Admin' : 'Tambah Akun Admin'}
+                {adminModalState.editing ? 'Edit Akun Staf' : 'Tambah Akun Staf'}
               </h2>
               <button
                 type="button"
                 onClick={() => setAdminModalState({ open: false, editing: null })}
-                aria-label="Tutup modal admin"
+                aria-label="Tutup modal staf"
                 className="p-1 text-slate-500"
               >
                 <X className="w-4 h-4" />
@@ -2120,13 +2586,13 @@ export function AdminDashboard({
                     required
                     value={adminForm.username}
                     onChange={(e) => setAdminForm((f) => ({ ...f, username: e.target.value }))}
-                    placeholder="contoh: guru.ipa"
+                    placeholder="contoh: guru.sdn1"
                     className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
                   />
                 </div>
                 <div>
                   <label htmlFor="adm-role" className="block text-xs font-semibold mb-1">
-                    Peran
+                    Peran Akun
                   </label>
                   <select
                     id="adm-role"
@@ -2134,12 +2600,38 @@ export function AdminDashboard({
                     onChange={(e) => setAdminForm((f) => ({ ...f, role: e.target.value }))}
                     className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
                   >
-                    <option value="guru">Guru</option>
-                    <option value="admin">Admin</option>
-                    <option value="superadmin">Superadmin</option>
+                    <option value="guru">Guru Sekolah</option>
+                    <option value="admin_master">Admin Master</option>
                   </select>
                 </div>
               </div>
+
+              {normalizeStaffRole(adminForm.role) === 'guru' && (
+                <div>
+                  <label htmlFor="adm-school" className="block text-xs font-semibold mb-1">
+                    Sekolah yang Diampu <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="adm-school"
+                    type="text"
+                    required
+                    minLength={3}
+                    list="adm-schools-list"
+                    value={adminForm.schoolName}
+                    onChange={(e) => setAdminForm((f) => ({ ...f, schoolName: e.target.value }))}
+                    placeholder="contoh: SDN 1 Sleman"
+                    className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
+                  />
+                  {availableSchools.length > 0 && (
+                    <datalist id="adm-schools-list">
+                      {availableSchools.map((sch) => (
+                        <option key={sch} value={sch} />
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label htmlFor="adm-password" className="block text-xs font-semibold mb-1">
                   {adminModalState.editing
@@ -2170,7 +2662,7 @@ export function AdminDashboard({
                   disabled={submitting}
                   className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold"
                 >
-                  {submitting ? 'Menyimpan...' : 'Simpan Admin'}
+                  {submitting ? 'Menyimpan...' : 'Simpan Akun'}
                 </button>
               </div>
             </form>
@@ -2181,6 +2673,7 @@ export function AdminDashboard({
       {/* Modal: Add or Edit Question */}
       {editorState.open && (
         <QuestionEditorModal
+          session={session}
           initialQuestion={editorState.question}
           defaultChapterId={selectedChapterTarget}
           onClose={() => setEditorState({ open: false, question: null })}

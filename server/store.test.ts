@@ -55,8 +55,8 @@ test('Admin claim locks once claimed and verifies admin login', () => {
       assert.equal(secondClaim.status, 409);
     }
 
-    assert.equal(store.verifyAdminLogin('admin2026'), true);
-    assert.equal(store.verifyAdminLogin('wrongpass'), false);
+    assert.equal(store.verifyAdminLogin('admin2026').ok, true);
+    assert.equal(store.verifyAdminLogin('wrongpass').ok, false);
   } finally {
     if (previousEnv !== undefined) {
       process.env.ADMIN_PASSCODE = previousEnv;
@@ -64,7 +64,7 @@ test('Admin claim locks once claimed and verifies admin login', () => {
   }
 });
 
-test('Student registration, login, and quiz progress persistence', () => {
+test('Student registration, login, school profile update, and quiz progress persistence', () => {
   const filePath = makeTempStorePath();
   const store = new AppStore(filePath);
 
@@ -72,10 +72,12 @@ test('Student registration, login, and quiz progress persistence', () => {
     name: 'Siti Aminah',
     username: 'siti.6b',
     kelas: '6b',
+    schoolName: 'SDN 1 Sleman',
     password: 'pass1234',
   });
   assert.equal(reg.ok, true);
   if (!reg.ok) return;
+  assert.equal(reg.student.schoolName, 'SDN 1 Sleman');
 
   const loginOk = store.verifyStudentLogin('siti.6b', 'pass1234');
   assert.equal(loginOk.ok, true);
@@ -88,10 +90,88 @@ test('Student registration, login, and quiz progress persistence', () => {
   assert.equal(updated?.xp, 95);
   assert.deepEqual(updated?.completedChapters, [1]);
 
+  // Student updates Nama Sekolah: XP, quizScores, and badges must stay intact + log recorded
+  const schoolChange = store.updateStudentSchool(reg.student.id, 'SDN 2 Mlati', 'student');
+  assert.equal(schoolChange.ok, true);
+  if (!schoolChange.ok) return;
+  assert.equal(schoolChange.student.schoolName, 'SDN 2 Mlati');
+  assert.equal(schoolChange.student.progress.xp, 95);
+  assert.equal(schoolChange.student.progress.quizScores[1], 95);
+  assert.ok(schoolChange.log);
+  assert.equal(schoolChange.log?.previousSchool, 'SDN 1 Sleman');
+  assert.equal(schoolChange.log?.newSchool, 'SDN 2 Mlati');
+
   const reloadedStore = new AppStore(filePath);
   const reloadedStudent = reloadedStore.getStudentById(reg.student.id);
   assert.ok(reloadedStudent);
+  assert.equal(reloadedStudent?.schoolName, 'SDN 2 Mlati');
   assert.equal(reloadedStudent?.progress.quizScores[1], 95);
+  assert.equal(reloadedStore.listSchoolChangeLogs().length, 1);
+});
+
+test('Role separation and school-scoped student management between Guru and Admin Master', () => {
+  const filePath = makeTempStorePath();
+  const store = new AppStore(filePath);
+
+  // Guru requires valid schoolName
+  const missingSchool = store.upsertStaffAccount({
+    name: 'Pak Budi',
+    username: 'guru.budi',
+    role: 'guru',
+    schoolName: '',
+    password: 'pass123',
+  });
+  assert.equal(missingSchool.ok, false);
+
+  const guruCreated = store.upsertStaffAccount({
+    name: 'Bu Sari',
+    username: 'guru.sleman',
+    role: 'guru',
+    schoolName: 'SDN 1 Sleman',
+    password: 'guru123',
+  });
+  assert.equal(guruCreated.ok, true);
+
+  const masterCreated = store.upsertStaffAccount({
+    name: 'Admin Sistem',
+    username: 'master.utama',
+    role: 'admin_master',
+    password: 'master123',
+  });
+  assert.equal(masterCreated.ok, true);
+
+  // Guru cannot login on Master portal; Master cannot login on Guru portal
+  const guruOnMaster = store.verifyAdminLogin('guru123', 'guru.sleman');
+  assert.equal(guruOnMaster.ok, false);
+  if (!guruOnMaster.ok) assert.equal(guruOnMaster.status, 403);
+
+  const masterOnGuru = store.verifyTeacherLogin('master.utama', 'master123');
+  assert.equal(masterOnGuru.ok, false);
+  if (!masterOnGuru.ok) assert.equal(masterOnGuru.status, 403);
+
+  const guruLogin = store.verifyTeacherLogin('guru.sleman', 'guru123');
+  assert.equal(guruLogin.ok, true);
+
+  // Seed students contain SDN 1 Sleman and SDN 2 Mlati
+  const allStudents = store.listStudents();
+  const slemanStudents = store.listStudents('SDN 1 Sleman');
+  const mlatiStudent = allStudents.find((s) => s.schoolName === 'SDN 2 Mlati');
+  assert.ok(slemanStudents.length > 0);
+  assert.ok(slemanStudents.every((s) => s.schoolName === 'SDN 1 Sleman'));
+  assert.ok(mlatiStudent);
+
+  // Guru in SDN 1 Sleman cannot delete or reset password for SDN 2 Mlati student
+  const crossDelete = store.adminDeleteStudent(mlatiStudent.id, 'SDN 1 Sleman');
+  assert.equal(crossDelete.ok, false);
+  if (!crossDelete.ok) assert.equal(crossDelete.status, 403);
+
+  const crossReset = store.adminResetStudentPassword(mlatiStudent.id, 'newpass', 'SDN 1 Sleman');
+  assert.equal(crossReset.ok, false);
+  if (!crossReset.ok) assert.equal(crossReset.status, 403);
+
+  // Master Admin (no school scope) can delete or reset any student
+  const masterReset = store.adminResetStudentPassword(mlatiStudent.id, 'newpass');
+  assert.equal(masterReset.ok, true);
 });
 
 test('Question bank CRUD supports pg, mcma, kategori, editing, and image uploads', () => {
