@@ -36,7 +36,7 @@ jobs:
 
       - name: Siapkan CNAME, .nojekyll, dan fallback SPA
         run: |
-          echo "https://fajarhatmoko.github.io/Rumah-Belajar-Sains-Kelas-6/" > dist/CNAME
+          echo "paketsinau.biz.id" > dist/CNAME
           touch dist/.nojekyll
           cp dist/index.html dist/404.html
 
